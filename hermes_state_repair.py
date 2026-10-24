@@ -809,6 +809,11 @@ def _db_opens_cleanly(db_path: Path) -> Optional[str]:
                         # damage where MATCH / snippet / rank queries raise DatabaseError("database disk
                         # image is malformed") while reads of the FTS5 table itself parse fine.
                         return f"fts5 read probe failed on {fts_table}: {exc}"
+            # >>> FORK ANCHOR: fts-orphan-postings-probe <<<
+            from hermes_fork.state_fts_health import orphan_postings_reason
+            if orphan_reason := orphan_postings_reason(conn):
+                return orphan_reason
+            # <<< FORK ANCHOR >>>
             # FTS write probe: drive a row through the messages_fts* triggers in a transaction that is always
             # rolled back. The trigger INSERT alone only buffers the row in FTS5's in-memory segment; the
             # ``flush`` command writes that segment to ``<fts>_idx``/``_data`` exactly as a committed append

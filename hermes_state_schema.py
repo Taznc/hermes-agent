@@ -299,7 +299,10 @@ class SessionSchemaMixin:
         row = cursor.execute(
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages_fts'"
         ).fetchone()
-        return row is not None and "messages_fts_src" not in (row[0] or "")
+        # >>> FORK ANCHOR: fts-hybrid-trigger-realign <<<
+        from hermes_fork.state_fts_health import base_triggers_drifted
+        return row is not None and ("messages_fts_src" not in (row[0] or "") or base_triggers_drifted(cursor))
+        # <<< FORK ANCHOR >>>
 
     @staticmethod
     def _execute_ddl_skipping_settled_triggers(cursor: sqlite3.Cursor, ddl: str) -> None:

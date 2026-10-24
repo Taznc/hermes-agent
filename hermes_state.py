@@ -1148,7 +1148,10 @@ class SessionDB(
 
     def _read_all(self, sql: str, params: Any = ()) -> list[sqlite3.Row]:
         """``fetchall()`` of one read-only statement via ``_read_ctx``."""
-        return self._read_retrying_ioerr(lambda conn: conn.execute(sql, params).fetchall())
+        # >>> FORK ANCHOR: fts-read-corruption-scope <<<
+        from hermes_fork.state_fts_health import scope_fts_read
+        return self._read_retrying_ioerr(scope_fts_read(sql, params, lambda conn: conn.execute(sql, params).fetchall()))
+        # <<< FORK ANCHOR >>>
 
     def _read_retrying_ioerr(self, fn: Callable[[sqlite3.Connection], T]) -> T:
         """Run an idempotent SELECT through ``_read_ctx``, retrying a transient SQLITE_IOERR.

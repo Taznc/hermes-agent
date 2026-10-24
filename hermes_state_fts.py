@@ -473,6 +473,11 @@ class SessionFtsSetupMixin:
         same corrupt index — giving up after 1 s cost that turn's canonical write."""
         if not self._fts_enabled or not self._is_fts_write_corruption_error(exc):
             return False
+        # >>> FORK ANCHOR: fts-read-only-fail-open <<<
+        from hermes_fork.state_fts_health import read_only_fail_open
+        if getattr(self, "read_only", False):
+            return read_only_fail_open(self, exc)
+        # <<< FORK ANCHOR >>>
         if patience_s is None:
             patience_s = self._WRITE_PATIENCE_S
         if deadline is None:
