@@ -141,6 +141,13 @@ def _install_gateway_seams(server) -> None:
         logger.exception("terminal scope seam failed to install; commands share the host cgroup")
 
     try:
+        # A service backend dumps all thread stacks when its event loop stalls (t_edf976ab).
+        from hermes_fork.loop_stall import install as install_loop_stall
+        install_loop_stall()
+    except Exception:
+        logger.exception("loop stall dump failed to install; stalls stay undiagnosable")
+
+    try:
         from hermes_fork.gateway.session_surface import install as install_session_surface
         install_session_surface(server)
     except Exception:
