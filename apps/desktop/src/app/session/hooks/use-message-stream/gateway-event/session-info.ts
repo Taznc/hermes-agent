@@ -1,7 +1,7 @@
-// >>> FORK ANCHOR: stale-interrupt-release <<<
-import { releaseStoppedTurnLatch } from '@/fork/stale-interrupt'
 import { mergeUsage, usageFromTick } from '@hermes/shared'
 
+// >>> FORK ANCHOR: stale-interrupt-release <<<
+import { releaseStoppedTurnLatch } from '@/fork/stale-interrupt'
 import { finalizeInterruptedMessages } from '@/lib/chat-messages'
 import { normalizePersonalityValue } from '@/lib/chat-runtime'
 import { modelOptionsQueryKey } from '@/lib/model-options'
