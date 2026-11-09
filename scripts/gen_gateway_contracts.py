@@ -37,9 +37,7 @@ from tui_gateway.contracts.connectors_operation import ConnectionSettleReason, C
 from tui_gateway.contracts.registry import CANONICAL_METHODS, CANONICAL_NAMESPACES, EVENTS, METHODS, SERVER_REQUESTS
 # >>> FORK ANCHOR: gateway-contracts-upstream-only <<<
 from hermes_fork.gateway.registry import upstream_methods as _upstream_methods
-METHODS = _upstream_methods(METHODS)
-SERVER_REQUESTS = _upstream_methods(SERVER_REQUESTS)
-EVENTS = _upstream_methods(EVENTS)
+METHODS, SERVER_REQUESTS, EVENTS = map(_upstream_methods, (METHODS, SERVER_REQUESTS, EVENTS))
 # <<< FORK ANCHOR >>>
 from tools.connectors.contract import SettleReason, TargetState
 from tools.connectors.gateway.wire import ConnectionStatus
