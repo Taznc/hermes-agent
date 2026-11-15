@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from . import callbacks
+from hermes_fork.mattermost_native import callbacks
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ async def send_prompt(adapter, prompt):
     if not base_url:
         return _send_result(success=False, error="Mattermost approval callbacks not configured")
     card = ApprovalCard(adapter, prompt, asyncio.get_running_loop())
-    from .session import create_post
+    from hermes_fork.mattermost_native.session import create_post
     try:
         data = await create_post(adapter, prompt.chat_id, prompt.metadata, "", [card.attachment(base_url)])
     except Exception as exc:

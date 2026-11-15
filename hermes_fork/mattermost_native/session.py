@@ -21,7 +21,7 @@ import time
 import uuid
 from typing import Any, Callable
 
-from . import callbacks
+from hermes_fork.mattermost_native import callbacks
 
 log = logging.getLogger(__name__)
 
