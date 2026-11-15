@@ -154,9 +154,9 @@ def test_turn_installer_binds_and_releases_the_route(mm, monkeypatch):
 
 # -- the card wait: typed replies, callbacks, cancellation ---------------------------------------
 
-def _card(mm, agent=None):
+def _card(mm, agent=None, **turn):
     from hermes_fork.mattermost_native import session
-    route = session.bind(mm.turn(), agent or SimpleNamespace(), config=mm.config)
+    route = session.bind(mm.turn(**turn), agent or SimpleNamespace(), config=mm.config)
 
     class Target:
         async def on_action(self, card, body, action, context):
@@ -213,6 +213,20 @@ def test_card_wait_wakes_on_a_verified_click_and_refuses_other_users(mm):
     finally:
         card.close()
     assert mm.run(mm.fake.click(card.post_id, "go"))["ephemeral_text"] == "This card is no longer active."
+
+
+def test_card_without_a_known_asker_refuses_every_click(mm):
+    """Fail closed: a turn with no user id cannot attribute a click, so buttons and dialogs answer
+    nobody (a typed reply in the thread still works through the gateway intercept)."""
+    card = _card(mm, user_id="")
+    try:
+        card.post("hello", [{"text": "q", "actions": [card.button("go", "Go")]}])
+        for user in ("u1", "intruder", ""):
+            refused = mm.run(mm.fake.click(card.post_id, "go", user_id=user))
+            assert "reply in this thread" in refused["ephemeral_text"]
+        assert not card._signal.is_set()
+    finally:
+        card.close()
 
 
 def test_card_wait_times_out_and_is_cancelled_by_session_clear(mm):
@@ -299,17 +313,100 @@ def test_adapter_renders_native_approval_buttons(mm, monkeypatch):
     assert mm.fake.patches == []
 
 
-def test_approval_answered_elsewhere_drops_the_buttons(mm, monkeypatch):
+@pytest.mark.parametrize("reason", ["resolved", "timeout", "session_closed"])
+def test_approval_answered_elsewhere_drops_the_buttons(mm, monkeypatch, reason):
     from hermes_fork.mattermost_native import session
     session.bind(mm.turn(), SimpleNamespace(), config=mm.config)
     result, resolved, observers = _approval(mm, monkeypatch)
     captured = mm.fake.action(result.message_id, "approvedeny")
-    observers[0]("resolved")  # e.g. /approve typed in the thread
+    observers[0](reason)  # /approve typed in the thread, the approval timeout, /new
     wait_until(lambda: mm.fake.patches, what="card patched")
     post_id, body = mm.fake.patches[0]
     assert post_id == result.message_id and "actions" not in body["props"]["attachments"][0]
+    assert ("expired" in body["props"]["attachments"][0]["footer"]) is (reason == "timeout")
+    assert mm.fake.action_ids(result.message_id) == []
     assert mm.run(mm.fake.click(result.message_id, action=captured))["ephemeral_text"]
     assert resolved == []
+
+
+# -- the real approval queue -> card -> settle chain (no tools.approval mocks) ------------------
+
+APPROVAL = {"command": "rm -rf /tmp/x", "description": "deletes files", "pattern_key": "rm", "pattern_keys": ["rm"]}
+
+
+def _real_approval(mm, monkeypatch, poll_event=None):
+    """Drive ``_await_gateway_decision`` on an agent thread with a notify callback that delivers the
+    native card and arms the runner's timeout notice, as the turn runner does."""
+    from gateway.run_turn_runner_approval_settle import register_timeout_notice
+    from hermes_fork.mattermost_native import session
+    from tools import approval as approval_mod
+    from tools import approval_gateway_wait as wait_mod
+    approval_mod._gateway_queues.pop("sk1", None)
+    monkeypatch.setattr(wait_mod._ctx, "_fire_approval_hook", lambda name, **kw: None)
+    if poll_event:
+        monkeypatch.setattr(wait_mod, "_poll_event", poll_event)
+    turn = mm.turn()
+    session.bind(turn, SimpleNamespace(), config=mm.config)
+    cards, captured = [], []
+
+    def notify(data):
+        result = mm.run(mm.adapter.send_exec_approval(
+            chat_id="ch1", command=data["command"], session_key="sk1", description=data["description"],
+            metadata={"thread_id": "root1"}, request_id=data["request_id"]))
+        assert result.success
+        captured.append(mm.fake.action(result.message_id, "approveonce"))
+        cards.append(result.message_id)
+        register_timeout_notice(turn, data, command=data["command"], card_message_id=result.message_id)
+
+    decisions = []
+    waiter = threading.Thread(target=lambda: decisions.append(
+        wait_mod._await_gateway_decision("sk1", notify, dict(APPROVAL))))
+    waiter.start()
+    return waiter, decisions, cards, captured
+
+
+def test_real_approval_chain_click_resolves_the_waiting_agent(mm, monkeypatch):
+    waiter, decisions, cards, _captured = _real_approval(mm, monkeypatch)
+    wait_until(lambda: cards, what="approval card posted")
+    reply = mm.run(mm.fake.click(cards[0], "approvesession"))
+    waiter.join(10)
+    assert decisions and decisions[0]["resolved"] and decisions[0]["choice"] == "session"
+    assert "actions" not in reply["update"]["props"]["attachments"][0]
+    assert mm.fake.action_ids(cards[0]) == []
+
+
+@pytest.mark.parametrize("edit_ok", [True, False])
+def test_real_approval_chain_timeout_leaves_no_live_buttons(mm, monkeypatch, edit_ok):
+    """The runner's timeout edit and the card's observer both land, in either order. Mattermost's
+    PATCH replaces ``props`` wholesale, so a successful edit drops the attachment itself; when that
+    edit fails the runner posts the notice as a new message and only the observer retires the
+    buttons. Either way the card ends with no live buttons."""
+    if not edit_ok:
+        from gateway.platforms.base import SendResult
+
+        async def failing_edit(*_a, **_k):
+            return SendResult(success=False, error="edit refused")
+        monkeypatch.setattr(mm.adapter, "edit_message", failing_edit)
+    waiter, decisions, cards, captured = _real_approval(
+        mm, monkeypatch, poll_event=lambda event, session_key, *, interrupt_log, timeout_s=None: "timeout")
+    waiter.join(10)
+    assert decisions == [{"resolved": False, "choice": None, "reason": None}]
+    post_id = cards[0]
+    def notices():
+        return [p for p in mm.fake.created if "timed out" in p.get("message", "").lower()]
+
+    def timed_out():
+        return "timed out" in mm.fake.posts[post_id].get("message", "").lower()
+    wait_until(lambda: mm.fake.action_ids(post_id) == [] and (timed_out() if edit_ok else notices()),
+               what="card retired and timeout notice shown")
+    post = mm.fake.posts[post_id]
+    if edit_ok:
+        assert "timed out" in post["message"].lower() and "rm -rf /tmp/x" in post["message"]
+    else:
+        assert notices() and "expired" in post["props"]["attachments"][0]["footer"]
+    stale = mm.run(mm.fake.click(post_id, action=captured[0]))  # a client still showing the old card
+    assert stale["ephemeral_text"]
+    assert decisions[0]["choice"] is None
 
 
 def test_approval_without_callbacks_falls_back_to_the_text_prompt(monkeypatch):

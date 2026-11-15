@@ -4,7 +4,8 @@ The adapter's ``_send_exec_approval_prompt`` hook lands here. With callbacks con
 a post with one button per allowed choice; a click is verified (callback token, post id, an
 authorized user), resolves exactly the ``request_id`` the card was posted for, and edits the card
 into the decision. Any other ending (``/approve`` typed in the thread, ``/stop``, session end) drops
-the buttons through an approval observer; a timeout is left to the runner's own timeout edit.
+the buttons through an approval observer. A timeout does too: the runner's timeout edit rewrites
+only the post's ``message`` and leaves ``props.attachments`` (the buttons) in place.
 Without callbacks this returns a failed send and the runner posts its plain-text ``/approve``
 prompt, as before.
 """
@@ -85,9 +86,12 @@ class ApprovalCard:
 
     def observe(self, reason: str) -> None:
         """Approval observer (any thread): the wait ended without this card's click."""
-        if not self._settle() or not self.post_id or reason == "timeout":
+        if not self._settle() or not self.post_id:
             return
-        payload = {"props": self._settled_props(GREY, _t("no_longer_pending"))}
+        # Every ending retires the buttons, a timeout included: the runner's timeout edit sets
+        # only ``message`` and Mattermost keeps ``props.attachments`` across it.
+        footer = _t("expired") if reason == "timeout" else _t("no_longer_pending")
+        payload = {"props": self._settled_props(GREY, footer)}
         asyncio.run_coroutine_threadsafe(self.adapter._api("PUT", f"posts/{self.post_id}/patch", payload),
                                          self.loop)
 

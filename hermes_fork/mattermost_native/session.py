@@ -266,7 +266,9 @@ class Card:
         """None when this click/submission may touch the card, else the refusal text."""
         if self.closed:
             return callbacks.INACTIVE
-        if self.route.user_id and str(body.get("user_id") or "") != self.route.user_id:
+        if not self.route.user_id:  # fail closed: no known asker, so no click can be attributed
+            return "This card can't tell who was asked; reply in this thread instead."
+        if str(body.get("user_id") or "") != self.route.user_id:
             return "Only the person who was asked can answer this card."
         return None
 
