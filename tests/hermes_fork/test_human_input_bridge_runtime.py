@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from tests.waiting import wait_until
 
+from gateway.config import Platform
 from hermes_fork.human_input_bridge.mailbox import Mailbox
 
 RECIPIENT = dict(user_id=1, chat_id=2, thread_id=None, bot_id=3)
@@ -90,7 +91,8 @@ def test_production_turn_runner_binds_and_releases_messaging_ask(tmp_path, monke
     turn._approval_owner = None
     turn._ctx = SimpleNamespace(session_key="source", session_id="source", message="question",
         title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
-        moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True)
+        moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
+        source=SimpleNamespace(platform=Platform.TELEGRAM))
     monkeypatch.setattr(turn, "_native_image_run_message", lambda: "question")
     agent = SimpleNamespace(_interrupt_requested=False)
     owners = []
@@ -111,6 +113,45 @@ def test_production_turn_runner_binds_and_releases_messaging_ask(tmp_path, monke
         assert result == [{"payload": {"answers": {"q": "yes"}}, "surface": "telegram"}]
         assert owner._closed
         assert agent._fork_human_input_owner is None
+    finally:
+        agent._interrupt_requested = True
+        worker.join(5)
+
+
+def test_non_presenter_messaging_turn_falls_back_instead_of_mailbox(tmp_path, monkeypatch):
+    """A Mattermost turn must not route Ask into the Telegram mailbox (the card never reaches
+    Mattermost and the run blocks until the clarify timeout); ``ui.request`` yields None so the
+    ask tool falls back to the platform's own clarify prompt."""
+    from gateway.run_turn_runner import TurnRunner
+    from hermes_fork.ui.bridge import PluginUI
+    monkeypatch.setattr("hermes_constants.get_hermes_home", lambda: tmp_path)
+    monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {
+        "human_input_bridge": {"enabled": True, "telegram": RECIPIENT}})
+    turn = object.__new__(TurnRunner)
+    turn._approval_owner = None
+    turn._ctx = SimpleNamespace(session_key="source", session_id="source", message="question",
+        title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
+        moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
+        source=SimpleNamespace(platform=Platform("mattermost")))
+    monkeypatch.setattr(turn, "_native_image_run_message", lambda: "question")
+    agent = SimpleNamespace(_interrupt_requested=False)
+    seen = []
+    def run(message, conversation_history=None, task_id=None):
+        owner = agent._fork_human_input_owner
+        seen.append(owner)
+        return PluginUI("fork-ask", agent).request("fork-ask/questions", {"questions": [{"id": "q", "question": "Why?"}]}, timeout=10)
+    agent.run_conversation = run
+    result = []
+    worker = threading.Thread(target=lambda: result.append(turn._run_conversation_with_approval(agent, [], None, None, None)))
+    worker.start()
+    worker.join(5)
+    try:
+        assert not worker.is_alive()
+        assert result == [None]
+        owner = seen[0]
+        assert owner is not None and not owner.messaging
+        assert owner.mailbox.ready() == []
+        assert owner._closed
     finally:
         agent._interrupt_requested = True
         worker.join(5)

@@ -7,6 +7,17 @@ import time
 
 from .runtime import bind_agent, release_agent
 
+# Platforms the bridge's presenter can show an Ask card on. Any other messaging turn
+# (Mattermost, Discord, ...) must not route Ask into the mailbox: the card would land in
+# Telegram, never in the chat that asked, and block the run until the clarify timeout.
+_PRESENTER_PLATFORMS = frozenset({"telegram"})
+
+
+def presenter_serves(turn) -> bool:
+    """Whether this messaging turn's own platform is one the Ask presenter delivers to."""
+    platform = getattr(getattr(getattr(turn, "_ctx", None), "source", None), "platform", None)
+    return str(getattr(platform, "value", platform) or "").lower() in _PRESENTER_PLATFORMS
+
 
 def install_turn_runner(cls):
     if getattr(cls, "_fork_human_input_installed", False):
@@ -17,7 +28,9 @@ def install_turn_runner(cls):
     def wrapped(turn, agent, *args, **kwargs):
         from gateway.run_turn_progress import local_viewer_turn
         local_viewer = local_viewer_turn(turn)
-        owner = bind_agent(agent, messaging=not local_viewer)
+        # Non-presenter platforms keep the owner (delayed clarify/approval forwarding) but
+        # not the messaging Ask route, so ``ask`` falls back to the platform's own clarify.
+        owner = bind_agent(agent, messaging=not local_viewer and presenter_serves(turn))
         turn._fork_human_input_owner = owner
         events = None
         old_write = None
