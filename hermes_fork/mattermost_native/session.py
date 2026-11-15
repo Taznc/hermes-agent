@@ -132,7 +132,7 @@ class Route:
             raise RuntimeError("gateway loop unavailable")
         return future.result(timeout=timeout)
 
-    def card(self, target) -> "Card":
+    def card(self, target) -> Card:
         card = Card(self, target)
         try:
             card.base_url = self.run(callbacks.ensure_listener(self.settings), timeout=10)
