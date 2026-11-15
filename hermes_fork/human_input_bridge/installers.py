@@ -2,6 +2,7 @@
 import asyncio
 import contextvars
 import functools
+import logging
 import threading
 import time
 
@@ -19,6 +20,17 @@ def presenter_serves(turn) -> bool:
     return str(getattr(platform, "value", platform) or "").lower() in _PRESENTER_PLATFORMS
 
 
+def _bind_mattermost(turn, agent):
+    """Native Mattermost cards for this turn's plugin UI requests (``hermes_fork.mattermost_native``);
+    never fails the turn: a broken binding leaves Ask on the clarify fallback."""
+    try:
+        from hermes_fork.mattermost_native.session import bind
+        return bind(turn, agent)
+    except Exception:
+        logging.getLogger(__name__).warning("Mattermost native cards unavailable", exc_info=True)
+        return None
+
+
 def install_turn_runner(cls):
     if getattr(cls, "_fork_human_input_installed", False):
         return
@@ -32,6 +44,7 @@ def install_turn_runner(cls):
         # not the messaging Ask route, so ``ask`` falls back to the platform's own clarify.
         owner = bind_agent(agent, messaging=not local_viewer and presenter_serves(turn))
         turn._fork_human_input_owner = owner
+        mm_route = None if local_viewer else _bind_mattermost(turn, agent)
         events = None
         old_write = None
         if owner and local_viewer and turn._approval_owner is not None:
@@ -55,6 +68,9 @@ def install_turn_runner(cls):
             if events is not None:
                 events.fanout.write = old_write
             turn._fork_human_input_owner = None
+            if mm_route is not None:
+                from hermes_fork.mattermost_native.session import release
+                release(agent, mm_route)
             release_agent(agent)
     cls._run_conversation_with_approval = wrapped
     notify = cls._approval_notify_sync

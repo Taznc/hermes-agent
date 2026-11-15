@@ -2,6 +2,7 @@
 from pathlib import Path
 from collections.abc import Mapping
 import math
+from urllib.parse import urlsplit
 
 
 def human_input_bridge(config, *, home):
@@ -40,3 +41,40 @@ def human_input_bridge(config, *, home):
     if not path.is_relative_to(home):
         raise ValueError("human_input_bridge.mailbox_path must stay inside the owning profile")
     return {**raw, "telegram": recipient, "delay_seconds": delay, "mailbox_path": path}
+
+
+def mattermost_native(config):
+    """``fork.mattermost_native``: native Mattermost prompts (Ask cards, approval buttons).
+
+    Absent block = enabled with no callback: cards are posted with a typed-reply path only.
+    ``callback_url`` is the base URL the Mattermost SERVER posts button/dialog callbacks to;
+    ``listen`` is where this process serves it (default loopback, port from the URL).
+    ``enabled: false`` turns native cards off (``ask`` falls back to clarify)."""
+    config = {} if config is None else config
+    fork = config.get("fork", {}) if isinstance(config, Mapping) else {}
+    raw = fork.get("mattermost_native") if isinstance(fork, Mapping) else None
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, Mapping):
+        raise ValueError("fork.mattermost_native must be a mapping or null")
+    if raw.get("enabled", True) is False:
+        return None
+    url = raw.get("callback_url")
+    if url is not None:
+        parts = urlsplit(str(url))
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment:
+            raise ValueError("fork.mattermost_native.callback_url must be an http(s) URL without query")
+        url = str(url).rstrip("/")
+    listen = raw.get("listen") or {}
+    if not isinstance(listen, Mapping):
+        raise ValueError("fork.mattermost_native.listen must be a mapping")
+    host = listen.get("host", "127.0.0.1")
+    port = listen.get("port")
+    if port is None and url is not None:
+        parts = urlsplit(url)
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    if not isinstance(host, str) or not host:
+        raise ValueError("fork.mattermost_native.listen.host must be a string")
+    if port is not None and (type(port) is not int or not 0 < port <= 65535):
+        raise ValueError("fork.mattermost_native.listen.port must be 1..65535")
+    return {"callback_url": url, "host": host, "port": port}

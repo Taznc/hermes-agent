@@ -94,6 +94,10 @@ class PluginUI:
                     lambda kind, payload: gateway.emit(sid, kind, payload))
         authority = sys.modules.get("hermes_fork.ui.authority")
         route = authority.route_for(self._bound_agent()) if authority is not None else None
+        mattermost = sys.modules.get("hermes_fork.mattermost_native.session")
+        native = mattermost.route_for(self._bound_agent()) if mattermost is not None else None
+        if native is not None:  # a Mattermost turn: native cards in the asking thread
+            return native.request, lambda *_: False
         owner = getattr(self._bound_agent(), "_fork_human_input_owner", None)
         if owner is not None and getattr(owner, "messaging", False):
             return owner.request, lambda *_: False

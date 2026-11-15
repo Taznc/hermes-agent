@@ -297,6 +297,11 @@ class MattermostAdapter(BasePlatformAdapter):
     async def edit_message(self, chat_id: str, message_id: str, content: str, *, finalize: bool = False) -> SendResult:
         payload = _with_mentions_disabled({"message": self.format_message(content)})
         return _post_result(await self._api("PUT", f"posts/{message_id}/patch", payload), "Failed to edit post")
+    # >>> FORK ANCHOR: mattermost-native-approval <<<
+    async def _send_exec_approval_prompt(self, prompt):
+        from hermes_fork.mattermost_native.approval import send_prompt
+        return await send_prompt(self, prompt)
+    # <<< FORK ANCHOR >>>
 
     async def send_image(self, chat_id: str, image_url: str, caption: Optional[str] = None,
                          reply_to: Optional[str] = None, metadata: _Metadata = None) -> SendResult:
