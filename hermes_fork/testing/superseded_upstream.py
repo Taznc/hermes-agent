@@ -21,6 +21,11 @@ _ANTHROPIC_PERCENT = ("anthropic-utilization-percent (hermes_fork/anthropic_usag
                       "`utilization` is already a percent, so 1.0 is 1%, not 100%. Replacement assertions: "
                       "tests/hermes_fork/test_anthropic_usage_percent.py")
 
+_PR_MERGED_AT_HEAD = ("worktree-pr-merged-at-head (hermes_fork/worktree_pr_merged.py, t_559a2239/t_b443b145): a "
+                      "merged PR proves only the head GitHub recorded, so gh output without a matching "
+                      "headRefOid is not merged. Replacement assertions: "
+                      "tests/hermes_fork/test_worktree_pr_merged.py")
+
 # node id (relative to the repo root) -> reason
 SUPERSEDED: dict[str, str] = {
     "tests/agent/test_account_usage_pool_fetch.py::"
@@ -32,6 +37,9 @@ SUPERSEDED: dict[str, str] = {
     "tests/tools/test_hardline_blocklist.py::test_yolo_env_var_cannot_bypass_hardline": _LIFECYCLE,
     "tests/tools/test_approval.py::TestWebhookApprovalExclusion::test_webhook_dangerous_command_approves_when_opted_in":
         _LIFECYCLE,
+    "tests/hermes_cli/test_worktree.py::TestPrMergedEscapeHatch::test_merged_pr_tree_is_reaped": _PR_MERGED_AT_HEAD,
+    "tests/hermes_cli/test_worktree.py::TestPrMergedEscapeHatch::test_merged_verdict_memoized_by_branch_and_head":
+        _PR_MERGED_AT_HEAD,
 }
 
 
