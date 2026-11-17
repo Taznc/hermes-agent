@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -57,13 +58,13 @@ def git_repo(tmp_path):
     repo = tmp_path / "test-repo"
     repo.mkdir()
     for args in (["init"], ["config", "user.email", "test@test.com"], ["config", "user.name", "Test"]):
-        subprocess.run(["git", *args], cwd=repo, capture_output=True)
+        subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True)
     (repo / "README.md").write_text("# Test Repo\n")
-    subprocess.run(["git", "add", "."], cwd=repo, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=repo, capture_output=True)
+    subprocess.run(["git", "add", "."], cwd=repo, capture_output=True, check=True)
+    subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=repo, capture_output=True, check=True)
     subprocess.run(["git", "remote", "add", "origin", "https://example.com/test-repo.git"], cwd=repo,
-                   capture_output=True)
-    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, capture_output=True)
+                   capture_output=True, check=True)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, capture_output=True, check=True)
     return repo
 
 
@@ -104,7 +105,8 @@ def gh(tmp_path, monkeypatch):
 
 
 def _head(wt) -> str:
-    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=wt, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=wt, capture_output=True, text=True,
+                          check=True).stdout.strip()
 
 
 def _asked_for_head_oid(gh) -> bool:
@@ -115,8 +117,8 @@ def _asked_for_head_oid(gh) -> bool:
 
 def _commit(wt, name, text):
     (wt / name).write_text(text)
-    subprocess.run(["git", "add", name], cwd=wt, capture_output=True)
-    subprocess.run(["git", "commit", "-m", name], cwd=wt, capture_output=True)
+    subprocess.run(["git", "add", name], cwd=wt, capture_output=True, check=True)
+    subprocess.run(["git", "commit", "-m", name], cwd=wt, capture_output=True, check=True)
 
 
 def _mk_diverged(repo, name, age_h=100):
@@ -124,7 +126,7 @@ def _mk_diverged(repo, name, age_h=100):
     p = repo / ".worktrees" / name
     (repo / ".worktrees").mkdir(exist_ok=True)
     r = subprocess.run(["git", "worktree", "add", str(p), "-b", f"hermes/{name}", "HEAD"], cwd=repo,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     mark_prune_owned_worktree(str(p), f"hermes/{name}")
     _commit(p, "salvaged.txt", "diff that was reworked during salvage\n")
@@ -214,8 +216,9 @@ def test_gh_missing_is_not_merged(git_repo, monkeypatch, tmp_path):
     wt = _mk_diverged(git_repo, "gh-absent")
     empty = tmp_path / "empty-bin"
     empty.mkdir()
-    git_dir = os.path.dirname(subprocess.run(["sh", "-c", "command -v git"], capture_output=True,
-                                             text=True).stdout.strip())
+    git = shutil.which("git")
+    assert git, "git must be on PATH for the fixture"
+    git_dir = os.path.dirname(git)
     monkeypatch.setenv("PATH", f"{empty}{os.pathsep}{git_dir}")
     assert worktree_ops._worktree_branch_pr_merged(str(wt)) is False
 
@@ -248,7 +251,7 @@ def test_abbreviated_oid_does_not_correlate(git_repo, gh):
 def test_detached_head_is_not_merged(git_repo, gh):
     wt = _mk_diverged(git_repo, "detached")
     gh.merged([_head(wt)], branch="hermes/detached")
-    subprocess.run(["git", "checkout", "--detach"], cwd=wt, capture_output=True)
+    subprocess.run(["git", "checkout", "--detach"], cwd=wt, capture_output=True, check=True)
     assert worktree_ops._worktree_branch_pr_merged(str(wt)) is False
     assert gh.calls() == [], "no branch means nothing to ask GitHub about"
 
