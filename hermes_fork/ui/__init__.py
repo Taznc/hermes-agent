@@ -18,7 +18,7 @@ and event ``plugin.event {kind, payload}``. ``kind`` must be namespaced ``<plugi
 
 Seams (each a FORK ANCHOR in an upstream file; this package imports upstream freely):
 
-- ``hermes_cli/plugins.py``            ``plugin-context-fork``      -> :mod:`hermes_fork.plugin_context`
+- ``hermes_cli/plugins_context.py``    ``plugin-context-fork``      -> :mod:`hermes_fork.plugin_context`
 - ``model_tools.py``                   ``plugin-ui-dispatch``       -> :mod:`hermes_fork.ui.dispatch`
 - ``agent/tool_dispatch_helpers.py``   ``interactive-plugin-tools`` -> :mod:`hermes_fork.ui.interactive`
 - ``tui_gateway/agent_callbacks.py``   ``plugin-ui-bridge``         -> :mod:`hermes_fork.ui.gateway`

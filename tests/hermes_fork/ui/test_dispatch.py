@@ -1,4 +1,4 @@
-"""``plugin-ui-dispatch`` anchor (model_tools._execute_tool) + ``plugin-context-fork`` anchor (hermes_cli/plugins.py).
+"""``plugin-ui-dispatch`` anchor (model_tools._execute_tool) + ``plugin-context-fork`` anchor (hermes_cli/plugins_context.py).
 
 Plugin tool handlers get ``ui`` and ``clarify_callback``; built-in tools never do; a ``kind`` outside the
 plugin's namespace is a tool error with zero wire traffic."""

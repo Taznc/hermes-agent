@@ -1,4 +1,4 @@
-"""``ctx.fork`` — the fork's additive plugin API (``plugin-context-fork`` anchor in ``hermes_cli/plugins.py``).
+"""``ctx.fork`` — the fork's additive plugin API (``plugin-context-fork`` anchor in ``hermes_cli/plugins_context.py``).
 
 The anchor imports :data:`fork` into ``PluginContext``'s class body; it is a descriptor, so
 ``ctx.fork`` returns this context's :class:`ForkPluginContext`. Nothing on the stock ``PluginContext``
