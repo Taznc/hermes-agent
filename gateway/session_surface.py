@@ -65,6 +65,10 @@ def _voice_live_note(committed, valid_tool_names):
 
 
 _SURFACE_NOTES = {'hud': _hud_note, 'voice-live': _voice_live_note}
+# >>> FORK ANCHOR: fork-client-surfaces <<<
+from hermes_fork.client_surfaces import extend as _fork_extend_surfaces  # noqa: E402
+SURFACES, _SURFACE_NOTES = _fork_extend_surfaces(SURFACES, _SURFACE_NOTES)
+# <<< FORK ANCHOR >>>
 
 
 def surface_note(committed, valid_tool_names=None):

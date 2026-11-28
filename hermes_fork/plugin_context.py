@@ -19,6 +19,9 @@ class ForkPluginContext:
 
     __slots__ = ("_ctx", "_ui")
 
+    #: ``register_surface_note`` version (plugins probe ``getattr(ctx.fork, "SURFACE_NOTES_VERSION", 0)``).
+    SURFACE_NOTES_VERSION = 1
+
     def __init__(self, ctx: Any) -> None:
         self._ctx = ctx
         self._ui = None
@@ -46,6 +49,17 @@ class ForkPluginContext:
             mark_interactive(name, plugin_id)
             self._ctx.on_unload(lambda: unmark_interactive(name, plugin_id))
         return handle
+
+    def register_surface_note(self, surface: str, note) -> None:
+        """Model-bound note for turns typed on a fork client surface (``prompt.submit {surface}``;
+        :data:`hermes_fork.client_surfaces.FORK_SURFACES`). ``note`` is a string or a zero-argument
+        callable read per turn. It rides that turn's user message only (never the system prompt or the
+        persisted row). Extension point X04, version :data:`SURFACE_NOTES_VERSION`. Dropped on unload."""
+        from hermes_fork import client_surfaces
+        plugin_id = self._ctx.plugin_id
+        client_surfaces.register_note(surface, plugin_id, note)
+        self._ctx.on_unload(lambda: client_surfaces.unregister_note(surface, plugin_id))
+
 
 
 class _ForkDescriptor:
