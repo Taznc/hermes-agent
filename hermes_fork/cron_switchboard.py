@@ -96,7 +96,9 @@ def deliver(job, content, *, for_failure=False):
         msg = f"delivery to switchboard failed: {exc}"
         log.error("Job '%s': %s", job.get("id"), msg)
         return msg
-    log.info("Job '%s': delivered to switchboard (topic %s)", job.get("id"), topic_for(job))
+    from cron.scheduler_delivery import _cron_display_name
+    log.info("Job '%s': delivered to switchboard (topic %s)", job.get("id"),
+             topic_for({**job, "name": str(_cron_display_name(job) or "")}))
     return None
 
 
