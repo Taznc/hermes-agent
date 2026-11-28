@@ -17,9 +17,13 @@ log = logging.getLogger(__name__)
 
 class RuntimeOwner(OwnerBridge):
     def __init__(self, agent, settings, *, messaging=False):
-        super().__init__(Mailbox(settings["mailbox_path"]), settings["telegram"])
+        # Older callers pass the Telegram recipient as ``telegram`` and no ``presenters``.
+        recipient = settings["recipient"] if "recipient" in settings else settings["telegram"]
+        super().__init__(Mailbox(settings["mailbox_path"]), recipient)
         self.agent = agent
         self.delay_seconds = settings["delay_seconds"]
+        self.presenters = tuple(settings.get("presenters") or ("telegram",))
+        self._presented_at = 0.0
         self.messaging = messaging
         self._stop = threading.Event()
         self._side_active = set()
@@ -41,9 +45,22 @@ class RuntimeOwner(OwnerBridge):
             try:
                 self.drain()
                 self._drain_sides()
+                self._present()
             except Exception:
                 log.exception("Human input owner pump failed")
                 self._stop.set()
+
+    def _present(self):
+        """Platform-independent escalation (Switchboard); at most once a second, never fatal."""
+        now = time.monotonic()
+        if "switchboard" not in self.presenters or now - self._presented_at < 1.0:
+            return
+        self._presented_at = now
+        try:
+            from .switchboard import present_due
+            present_due(self)
+        except Exception:
+            log.warning("Human input Switchboard presenter failed", exc_info=True)
 
     def _drain_sides(self):
         for side_id, fork in list(self._side_forks.items()):

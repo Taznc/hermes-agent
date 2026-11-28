@@ -270,6 +270,10 @@ def _preflight_check_delivery(job: dict) -> Optional[str]:
                 continue
             if _delivery.parse_room_deliver_token(part) is not None:
                 continue  # Group Chat posts write the room store directly; no adapter needed.
+            # >>> FORK ANCHOR: cron-switchboard-preflight <<<
+            from hermes_fork.cron_switchboard import is_token
+            if is_token(part): continue
+            # <<< FORK ANCHOR >>>
             platform_parts.append(part.split(":", 1)[0].strip())
     if not platform_parts:
         return None

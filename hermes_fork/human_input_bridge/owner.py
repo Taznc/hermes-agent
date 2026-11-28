@@ -271,9 +271,10 @@ class OwnerBridge:
                     self.settle(handle, "timed_out")
                     continue
                 response = row["response"]
+                surface = row.get("surface") or "telegram"
                 cancelled = row["kind"] != "approval" and response.get("action") == "cancel"
                 if cancelled:
-                    response = {"outcome": "cancelled", "surface": "telegram"}
+                    response = {"outcome": "cancelled", "surface": surface}
                 elif row["kind"] == "clarify" and response.get("action") == "submit":
                     # The rich renderer uses Ask-style answer objects; original clarify
                     # waiters require raw strings / JSON arrays / None, not that envelope.
@@ -296,9 +297,9 @@ class OwnerBridge:
                     if not valid:
                         self.settle(handle, "cancelled")
                         continue
-                    response = {"answers": converted, "outcome": "submitted", "surface": "telegram"}
+                    response = {"answers": converted, "outcome": "submitted", "surface": surface}
                 elif row["kind"] == "ask" and response.get("action") == "submit":
-                    response = {"payload": response["payload"], "surface": "telegram"}
+                    response = {"payload": response["payload"], "surface": surface}
                 if binding.resolve(response):
                     applied += 1
                     if not binding.deferred_ack:
