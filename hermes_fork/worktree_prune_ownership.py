@@ -14,6 +14,8 @@ tree with every guard passing). This module adds ownership on top of upstream's 
   removal never uses ``--force``.
 * A lock whose reason is not exactly ``hermes pid=<pid>`` is treated as live (never unlocked).
 * Orphan-branch deletion is disabled: a branch with no checkout has no marker to prove its creator.
+* The rebase-merge escape hatch ``_worktree_branch_pr_merged`` is replaced by the head-correlated
+  predicate in :mod:`hermes_fork.worktree_pr_merged` (a merged PR counts only at the tree's HEAD).
 
 Wiring (anchor ``worktree-prune-ownership``): ``hermes_cli/worktree_ops.py`` calls :func:`install`
 as its last statement; ``tools/subagent_worktree.py`` calls :func:`mark_created_worktree`. The
@@ -33,6 +35,8 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
+
+from hermes_fork.worktree_pr_merged import worktree_branch_pr_merged
 
 PRUNE_OWNER_FILE = "hermes-prune-owner.json"
 
@@ -315,6 +319,9 @@ REPLACEMENTS = {
     "_worktree_lock_is_live": worktree_lock_is_live,
     "_reap_prune_verdicts": reap_prune_verdicts,
     "_prune_orphaned_branches": prune_orphaned_branches,
+    # Head-correlated merged-PR proof (t_559a2239, restored t_b443b145): a merged PR under the same
+    # branch NAME is not proof the tree's current HEAD landed.
+    "_worktree_branch_pr_merged": worktree_branch_pr_merged,
 }
 #: upstream name -> wrapper factory (the wrapper keeps the original as ``__fork_wrapped__``).
 WRAPPERS = {
