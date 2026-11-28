@@ -138,6 +138,22 @@ poller. The plugin owns `mini_app_url`, HTTP startup/teardown, TLS/auth and nati
   under the original source registry lock, preserving already locked answers.
   These private registry seams are pinned by production integration tests.
 
+## Presenters (Telegram, Switchboard)
+
+`fork.human_input_bridge.presenters` (default `[telegram]`) names where an unanswered request is
+escalated. `telegram` needs the `telegram` identity block (fork-ask card / Mini App). `switchboard`
+needs no platform identity: `switchboard.py` runs in every bound owner's pump (any messaging
+platform, TUI/Desktop sidecar) and, once a request has been pending `delay_seconds`, claims it with
+`Mailbox.claim_presentation(handle, "switchboard")` (persisted before writing, so never repeated,
+even after a restart) and writes ONE `needs_you` alert with a public `request` block through the
+switchboard-alerts plugin (registered writer: `hermes_fork/switchboard_alerts.py`). The hub answers
+via the plugin's `{"op":"answer"}` -> `switchboard.answer()`, which validates against the row
+(approval: exactly one allowed `choice`; ask: exactly the question ids, choices unless
+`allow_other`) and records the single mailbox intent with `Mailbox.propose(..., surface="switchboard")`.
+Only Switchboard-escalated rows are answerable there; expired / settled / unknown handles are
+refused. Nothing in the presenter settles, defaults or auto-approves a request. Cron and Kanban
+workers never wait for a human (approval policy decides), so they raise no requests.
+
 ## Side-question owner RPC
 
 `propose_side(handle, question_id, question, responder)` returns an opaque id or

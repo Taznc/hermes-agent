@@ -20,15 +20,19 @@ def human_input_bridge(config, *, home):
         raise ValueError("fork.human_input_bridge must be a mapping or null")
     if raw.get("enabled") is not True:
         return None
-    if not isinstance(raw.get("telegram"), Mapping):
-        raise ValueError("human_input_bridge.telegram must be a mapping")
-    recipient = dict(raw["telegram"])
-    recipient.setdefault("thread_id", None)
-    for key in ("user_id", "chat_id", "bot_id"):
-        if type(recipient.get(key)) is not int:
-            raise ValueError(f"human_input_bridge.telegram.{key} must be an integer")
-    if recipient["thread_id"] is not None and type(recipient["thread_id"]) is not int:
-        raise ValueError("human_input_bridge.telegram.thread_id must be an integer or null")
+    presenters = raw.get("presenters", ["telegram"])
+    if (not isinstance(presenters, (list, tuple)) or not presenters
+            or any(p not in BRIDGE_PRESENTERS for p in presenters)):
+        raise ValueError("human_input_bridge.presenters must be a non-empty list of: "
+                         + ", ".join(BRIDGE_PRESENTERS))
+    presenters = tuple(dict.fromkeys(presenters))
+    if "telegram" in presenters:
+        recipient = _telegram_recipient(raw.get("telegram"))
+        telegram = recipient
+    else:
+        # Switchboard-only: no Telegram identity exists. The mailbox still binds every request to
+        # one complete recipient scope; this fixed one is matched only by the Switchboard presenter.
+        recipient, telegram = dict(SWITCHBOARD_RECIPIENT), None
     delay = raw.get("delay_seconds", 120)
     if type(delay) not in (int, float) or not math.isfinite(delay) or delay < 0:
         raise ValueError("human_input_bridge.delay_seconds must be finite and nonnegative")
@@ -39,4 +43,25 @@ def human_input_bridge(config, *, home):
     path = path.resolve()
     if not path.is_relative_to(home):
         raise ValueError("human_input_bridge.mailbox_path must stay inside the owning profile")
-    return {**raw, "telegram": recipient, "delay_seconds": delay, "mailbox_path": path}
+    return {**raw, "telegram": telegram, "recipient": recipient, "presenters": presenters,
+            "delay_seconds": delay, "mailbox_path": path}
+
+
+# Where an unanswered request is escalated. ``telegram``: the fork-ask Telegram card / Mini App.
+# ``switchboard``: one needs_you alert in the switchboard-alerts store, answered via its plugin op.
+BRIDGE_PRESENTERS = ("telegram", "switchboard")
+SWITCHBOARD_RECIPIENT = {"user_id": "switchboard", "chat_id": "switchboard", "thread_id": None,
+                         "bot_id": "switchboard"}
+
+
+def _telegram_recipient(raw):
+    if not isinstance(raw, Mapping):
+        raise ValueError("human_input_bridge.telegram must be a mapping")
+    recipient = dict(raw)
+    recipient.setdefault("thread_id", None)
+    for key in ("user_id", "chat_id", "bot_id"):
+        if type(recipient.get(key)) is not int:
+            raise ValueError(f"human_input_bridge.telegram.{key} must be an integer")
+    if recipient["thread_id"] is not None and type(recipient["thread_id"]) is not int:
+        raise ValueError("human_input_bridge.telegram.thread_id must be an integer or null")
+    return recipient

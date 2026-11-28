@@ -231,7 +231,33 @@ class Mailbox:
             self._save(db, row)
             return True
 
-    def propose(self, handle, *, response, responder, revision=None):
+    def claim_presentation(self, handle, presenter, *, due_at):
+        """At most once per (request, presenter): persist the attempt BEFORE presenting.
+
+        Independent of the Telegram ``claim_delivery``/``delivery`` fields, so a second presenter
+        never steals or repeats the Telegram card. Like ``claim_delivery``, a crash after the claim
+        may lose the presentation; it never causes a repeat."""
+        if not isinstance(presenter, str) or not presenter:
+            raise ValueError("presenter name required")
+        with self._transaction() as db:
+            row = self._read(db, handle)
+            now = time.time()
+            if (not row or row["status"] != "pending" or presenter in (row.get("presented") or {})
+                    or due_at > now or self._expired(row, now)):
+                return False
+            row.setdefault("presented", {})[presenter] = now
+            self._save(db, row)
+            return True
+
+    def presented(self, presenter, *, limit=200):
+        """Private rows already shown by ``presenter``, oldest first (any status)."""
+        if type(limit) is not int or not 1 <= limit <= 10000:
+            raise ValueError("presented limit must be 1..10000")
+        with self._transaction() as db:
+            rows = [r for r in self._rows(db) if presenter in (r.get("presented") or {})]
+        return rows[-limit:]
+
+    def propose(self, handle, *, response, responder, revision=None, surface=None):
         if revision is not None and (type(revision) is not int or revision < 0):
             return False
         try:
@@ -248,6 +274,8 @@ class Mailbox:
             if row["kind"] == "approval" and (set(response) != {"choice"} or response["choice"] not in row["allowed_choices"]):
                 return False
             row.update(status="submitting", response=response, responder=responder, revision=row["revision"] + 1)
+            if surface is not None:
+                row["surface"] = str(surface)[:32]
             self._save(db, row)
             return True
 
