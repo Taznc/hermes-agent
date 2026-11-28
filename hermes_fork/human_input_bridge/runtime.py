@@ -17,10 +17,12 @@ log = logging.getLogger(__name__)
 
 class RuntimeOwner(OwnerBridge):
     def __init__(self, agent, settings, *, messaging=False):
-        super().__init__(Mailbox(settings["mailbox_path"]), settings["recipient"])
+        # Older callers pass the Telegram recipient as ``telegram`` and no ``presenters``.
+        recipient = settings["recipient"] if "recipient" in settings else settings["telegram"]
+        super().__init__(Mailbox(settings["mailbox_path"]), recipient)
         self.agent = agent
         self.delay_seconds = settings["delay_seconds"]
-        self.presenters = settings["presenters"]
+        self.presenters = tuple(settings.get("presenters") or ("telegram",))
         self._presented_at = 0.0
         self.messaging = messaging
         self._stop = threading.Event()
