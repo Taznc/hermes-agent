@@ -261,8 +261,10 @@ def answer(mailbox, handle, response):
         if row["status"] != "pending":
             raise Refused("settled", f"request already {row['status']}")
         intent = _intent(row, response)
-        # The responder is the row's own bound recipient: reaching this op at all requires the
-        # hub's authenticated ``hermes serve`` channel, and only Switchboard-escalated rows qualify.
+        # The responder is the row's own bound recipient. Callers are trusted by surface, not by
+        # user id: the switchboard-alerts plugin refuses this op from messaging chats (source set),
+        # so only ``hermes serve`` RPC (the hub, the owner's TUI/Desktop) and the local CLI reach it.
+        # Only Switchboard-escalated rows qualify.
         if mailbox.propose(handle, response=intent, responder=row["recipient"], surface=SURFACE):
             return {"ok": True, "handle": handle, "status": "submitting"}
         row = mailbox.get(handle)

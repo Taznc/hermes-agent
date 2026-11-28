@@ -101,10 +101,13 @@ def deliver(job, content, *, for_failure=False):
 
 
 def _write(switchboard_alerts, job, content, for_failure):
+    # The job name is user-controlled config: redact it like every other outward cron lane
+    # (``_cron_display_name``), and derive the topic from the redacted name too.
+    from cron.scheduler_delivery import _cron_display_name
+    name = str(_cron_display_name(job) or "Cron job")
     switchboard_alerts.write_alert(
-        str(job.get("name") or job.get("id") or "Cron job"),
-        alert_body(job, content, switchboard_alerts.BODY_MAX),
-        "failed" if for_failure else "info", topic=topic_for(job))
+        name, alert_body(job, content, switchboard_alerts.BODY_MAX),
+        "failed" if for_failure else "info", topic=topic_for({**job, "name": name}))
 
 
 def intercept(job, content, adapters, loop, for_failure, deliver_result):

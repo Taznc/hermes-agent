@@ -63,6 +63,15 @@ def test_output_is_redacted(alerts):
     assert secret not in alerts[0]["body"]
 
 
+def test_job_name_is_redacted_in_title_and_topic(alerts):
+    secret = "sk-ant-api03-" + "B" * 60
+    job = _job()
+    job["name"] = f"nightly {secret}"
+    assert delivery._deliver_result(job, "ok") is None
+    assert secret not in alerts[0]["title"]
+    assert secret.lower() not in alerts[0]["topic"]
+
+
 def test_other_targets_still_delivered_and_job_restored(alerts, monkeypatch):
     seen = []
     real = delivery._deliver_result
