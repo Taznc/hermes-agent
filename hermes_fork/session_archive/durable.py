@@ -74,14 +74,27 @@ def _process_blockers(db, home, ids):
     return []
 
 
+def _scan_ticket(path):
+    """One legacy mailbox ticket for the archive guard's directory scan, or None when it is unreadable or
+    malformed: one bad ticket must not fail every archive check. Upstream deleted its own bulk-scan reader
+    (``_scan_read``, e9f8551c239) with the mailbox helpers; this is the same tolerance, fork-owned."""
+    from tools.bot_live_delivery import _read, _ticket_shape_error
+
+    try:
+        record = _read(path)
+        return None if record is None or _ticket_shape_error(path, record) else record
+    except (OSError, ValueError):  # ValueError: corrupt JSON and invalid UTF-8 alike
+        return None
+
+
 def _mailbox_blockers(home, ids):
-    from tools.bot_live_delivery import _root, _scan_read
+    from tools.bot_live_delivery import _root
 
     root = _root(home)
     if not root.is_dir():
         return []
     for path in root.glob("*.json"):
-        record = _scan_read(path)
+        record = _scan_ticket(path)
         if (
             record
             and record.get("status") in {"queued", "claimed"}

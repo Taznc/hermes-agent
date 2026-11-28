@@ -66,6 +66,18 @@ def test_legacy_mailbox_record_still_blocks(db):
         db.set_session_archived("parent", True)
 
 
+def test_unreadable_legacy_mailbox_ticket_does_not_fail_the_guard(db):
+    """Upstream deleted its bulk-scan reader (_scan_read); a corrupt ticket is skipped, not fatal."""
+    from tools.bot_live_delivery import _root
+
+    root = _root(db.db_path.parent)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / ("c" * 32 + ".json")).write_text("{not json", encoding="utf-8")
+    (root / ("d" * 32 + ".json")).write_text('{"status": "queued"}', encoding="utf-8")  # missing fields
+    db.set_session_archived("parent", True)
+    assert db.get_session("parent")["archived"]
+
+
 def test_rpc_foreign_live_id_cannot_redirect_or_block_requested_profile(
     db, monkeypatch
 ):
