@@ -370,6 +370,172 @@ def test_dispatch_resumes_legacy_canonical_worktree_only_after_a_prior_worker(
         assert not any((repo / ".worktrees").glob(f"{tid}?*")), "no fallback tree is created"
 
 
+# ---------------------------------------------- dispatch: a marked tree is ours wherever HEAD points
+# Regression for t_f3c9a8c4: a worker ran `git checkout <PR branch>` / `--detach` in its own marked
+# worktree, the next claim took the sibling fallback, silently rewrote the card's path and branch,
+# and the dispatch after that refused the fallback tree as "unowned".
+
+
+def _dispatch_resolve(conn, tid: str) -> tuple[Path, str]:
+    """What ``kanban_db_dispatch._dispatch_lane_task`` does at claim time: resolve, then persist."""
+    task = kb.get_task(conn, tid)
+    assert task is not None
+    ws, branch = kbw._resolve_worktree_workspace(task, conn=conn)
+    kbw.set_workspace_path(conn, tid, str(ws))
+    kbw.set_branch_name(conn, tid, branch)
+    return ws, branch
+
+
+def _card(conn, tid: str) -> tuple[str | None, str | None]:
+    task = kb.get_task(conn, tid)
+    assert task is not None
+    return task.workspace_path, task.branch_name
+
+
+def _events(conn, tid: str, kind: str) -> list[dict]:
+    return [json.loads(r[0]) for r in conn.execute(
+        "SELECT payload FROM task_events WHERE task_id=? AND kind=? ORDER BY id", (tid, kind))]
+
+
+def _head(path: Path) -> str:
+    return _git("-C", str(path), "branch", "--show-current").strip()
+
+
+@pytest.fixture
+def pr_branch(repo: Path) -> str:
+    _git("-C", str(repo), "branch", "feat/pr", "HEAD")
+    return "feat/pr"
+
+
+def test_worker_switching_to_pr_branch_keeps_its_tree_for_review(kanban_home: Path, repo: Path, pr_branch: str) -> None:
+    """(a) coder checks out the PR branch; the review claim gets the same tree under the card branch."""
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="rework", assignee="coder", workspace_kind="worktree",
+                             workspace_path=str(repo / ".worktrees" / "rework-pr42"))
+        ws, _ = _dispatch_resolve(conn, tid)
+        card_before = _card(conn, tid)
+        _git("-C", str(ws), "checkout", "-q", pr_branch)
+        assert _dispatch_resolve(conn, tid) == (ws, f"wt/{tid}")
+        assert _card(conn, tid) == card_before == (str(ws), f"wt/{tid}")
+        assert _head(ws) == pr_branch, "the resolver never moves the worker's HEAD"
+        assert not (repo / ".worktrees" / tid).exists(), "no sibling fallback tree"
+        assert _events(conn, tid, "workspace_fallback") == []
+
+
+def test_reviewer_detaching_keeps_the_tree_for_rework_dispatch(
+    kanban_home: Path, repo: Path, pr_branch: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """(b) the reviewer detaches onto the PR head; the rework dispatch (real ``dispatch_once``)
+    spawns in the same tree."""
+    from hermes_cli import kanban_db_dispatch as kbd
+    from hermes_cli import profiles
+
+    monkeypatch.setattr(profiles, "profile_exists", lambda name: True)
+    spawned: list[tuple[str, str]] = []
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="rework", assignee="coder", workspace_kind="worktree",
+                             workspace_path=str(repo / ".worktrees" / "rework-pr43"))
+        ws, _ = _dispatch_resolve(conn, tid)
+        _git("-C", str(ws), "checkout", "-q", "--detach", pr_branch)
+        kbd.dispatch_once(conn, spawn_fn=lambda task, workspace, board=None: spawned.append((task.id, workspace)))
+        assert spawned == [(tid, str(ws))]
+        assert _card(conn, tid) == (str(ws), f"wt/{tid}")
+    assert _head(ws) == "" and own.provenance(ws) == (tid, f"wt/{tid}")
+
+
+def test_canonical_anchor_tree_reused_after_branch_switch(kanban_home: Path, repo: Path, pr_branch: str) -> None:
+    """(c) repo-root anchor: the canonical ``<repo>/.worktrees/<id>`` is the fallback path itself,
+    which used to be refused outright. Both the persisted-path and the anchor route reuse it."""
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="canonical", assignee="coder", workspace_kind="worktree",
+                             workspace_path=str(repo))
+        ws, _ = _dispatch_resolve(conn, tid)
+        assert ws == repo / ".worktrees" / tid
+        _git("-C", str(ws), "checkout", "-q", pr_branch)
+        assert _dispatch_resolve(conn, tid) == (ws.resolve(), f"wt/{tid}")
+        assert kbw._anchored_worktree(repo, tid, f"wt/{tid}") == (ws, f"wt/{tid}")
+        _git("-C", str(ws), "checkout", "-q", "--detach")
+        assert _dispatch_resolve(conn, tid) == (ws.resolve(), f"wt/{tid}")
+        assert _events(conn, tid, "workspace_fallback") == []
+
+
+def test_sibling_marker_falls_back_to_own_tree_visibly(
+    kanban_home: Path, repo: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """(d) a decompose child pointing at its root's marked tree gets its own canonical tree, and
+    the swap is logged and recorded as a ``workspace_fallback`` event."""
+    root = _make_worktree(repo, "t_root0001")
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="child", assignee="coder", workspace_kind="worktree",
+                             workspace_path=str(repo / ".worktrees" / "fresh"))
+        with kb.write_txn(conn):
+            conn.execute("UPDATE tasks SET workspace_path=? WHERE id=?", (str(root), tid))
+        with caplog.at_level("WARNING", logger="hermes_cli.kanban_db"):
+            ws, branch = _dispatch_resolve(conn, tid)
+        assert (ws, branch) == ((repo / ".worktrees" / tid).resolve(), f"wt/{tid}")
+        assert own.provenance(ws) == (tid, f"wt/{tid}")
+        assert own.provenance(root) == ("t_root0001", "wt/t_root0001") and _head(root) == "wt/t_root0001"
+        assert _events(conn, tid, "workspace_fallback") == [{
+            "from": str(root.resolve()), "to": str(ws),
+            "reason": "marker names task t_root0001 on branch wt/t_root0001",
+        }]
+        assert _dispatch_resolve(conn, tid) == (ws, f"wt/{tid}")  # the fallback tree is now reused
+        assert len(_events(conn, tid, "workspace_fallback")) == 1
+    assert any("t_root0001" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+
+@pytest.mark.parametrize("detached", [False, True], ids=["served-on-dev", "detached-foreign"])
+def test_unmarked_foreign_tree_is_never_reused(kanban_home: Path, repo: Path, detached: bool) -> None:
+    """(e) an unmarked checkout (served ``dev`` tree, a hand-made detached tree) is never reused,
+    whatever its HEAD; the card falls back to its own tree."""
+    served = _served_worktree(repo, f"served-{int(detached)}", "dev")
+    if detached:
+        _git("-C", str(served), "checkout", "-q", "--detach")
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="foreign", assignee="coder")
+        with kb.write_txn(conn):
+            conn.execute("UPDATE tasks SET workspace_kind='worktree', workspace_path=? WHERE id=?", (str(served), tid))
+        ws, branch = _dispatch_resolve(conn, tid)
+        assert ws != served.resolve() and branch == f"wt/{tid}"
+        assert [e["reason"] for e in _events(conn, tid, "workspace_fallback")] == [
+            f"unmarked checkout on {'<detached HEAD>' if detached else 'dev'}"]
+    assert own.provenance(served) is None and served.is_dir()
+
+
+@pytest.mark.parametrize("canonical", [False, True], ids=["custom-path-falls-back", "canonical-path-refused"])
+def test_marker_for_this_task_but_another_branch_is_not_reused(kanban_home: Path, repo: Path, canonical: bool) -> None:
+    """(f) the marker must name the card's CURRENT branch too, not just the task id."""
+    with kbc.connect_closing() as conn:
+        tid = kb.create_task(conn, title="rebranched", assignee="coder", workspace_kind="worktree",
+                             workspace_path=str(repo / ".worktrees" / "fresh-f"))
+        target = repo / ".worktrees" / (tid if canonical else "old-branch-tree")
+        kbw._ensure_git_worktree(repo, target, "wt/old", tid)
+        with kb.write_txn(conn):
+            conn.execute("UPDATE tasks SET workspace_path=?, branch_name=? WHERE id=?", (str(target), f"wt/{tid}", tid))
+        task = kb.get_task(conn, tid)
+        if canonical:
+            with pytest.raises(ValueError, match="unowned worktree"):
+                kbw._resolve_worktree_workspace(task, conn=conn)
+        else:
+            ws, branch = kbw._resolve_worktree_workspace(task, conn=conn)
+            assert ws == (repo / ".worktrees" / tid).resolve() and branch == f"wt/{tid}"
+    assert own.provenance(target) == (tid, "wt/old")
+    with pytest.raises(ValueError, match="unowned worktree"):
+        kbw._ensure_git_worktree(repo, target, f"wt/{tid}", tid)
+
+
+@pytest.mark.parametrize("detach", [False, True], ids=["on-pr-branch", "detached"])
+def test_cleanup_still_preserves_an_off_branch_marked_tree(repo: Path, pr_branch: str, detach: bool) -> None:
+    """(g) dispatch reuse is marker-only; teardown still demands branch AND marker."""
+    wt = _make_worktree(repo, "t_gggg0001")
+    _git("-C", str(wt), "checkout", "-q", *(["--detach", pr_branch] if detach else [pr_branch]))
+    kbw._cleanup_worktree_workspace("t_gggg0001", str(wt), None)
+    assert wt.is_dir()
+    assert _branch_exists(repo, "wt/t_gggg0001")
+    assert own.marker_names_task("t_gggg0001", wt, "wt/t_gggg0001")
+    assert not own.worktree_owned_by_task("t_gggg0001", wt, None)
+
+
 # ------------------------------------------------------------------ creation: never adopt a checkout
 
 
