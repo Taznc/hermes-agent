@@ -104,6 +104,11 @@ def _hermes_root_of(native_home: Path, env_path: Path | None) -> Path:
         env_path.resolve().relative_to(native_home.resolve())  # under ~/.hermes (normal or profile mode)
     except ValueError:  # Docker/custom root: <root>/profiles/<name> -> <root>, else HERMES_HOME itself
         return env_path.parent.parent if env_path.parent.name == "profiles" else env_path
+    # >>> FORK ANCHOR: hermes-root-nested-home <<< (T2; hermes_fork.hermes_root)
+    from hermes_fork.hermes_root import nested_custom_root
+    if (custom := nested_custom_root(native_home, env_path)) is not None:
+        return custom
+    # <<< FORK ANCHOR >>>
     return native_home
 
 
