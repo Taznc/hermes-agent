@@ -45,7 +45,7 @@ def test_plugin_context_fork_is_additive():
     """``ctx.fork`` is the one addition; the stock ``register_tool`` signature is untouched."""
     params = list(inspect.signature(plugins_mod.PluginContext.register_tool).parameters)
     assert params == ["self", "name", "toolset", "schema", "handler", "check_fn", "requires_env",
-                      "is_async", "description", "emoji", "override"]
+                      "is_async", "description", "emoji", "override", "default_platforms"]
     manager = plugins_mod.PluginManager()
     ctx = plugins_mod.PluginContext(plugins_mod.PluginManifest(name="p", key="p"), manager)
     assert isinstance(ctx.fork, ForkPluginContext)

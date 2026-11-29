@@ -2,7 +2,7 @@
 
 ``hermes_fork.kanban.worker_imports`` via the ``worker-import-isolation`` FORK
 ANCHOR in ``_default_spawn``. Incident t_f05dab8d: a worker whose workspace was
-a mid-merge Hermes checkout (conflict markers in ``hermes_state_sessions.py``)
+a mid-merge Hermes checkout (conflict markers in ``hermes_state_sessions.py``, since retired upstream; ``hermes_state_common.py`` stands in)
 died twice before its first tool call with "invalid decimal literal", because
 ``python -m <module>`` puts the cwd (= workspace) first on ``sys.path``. Upstream's
 owner-run rewrite launches ``-m hermes_cli.kanban_worker_client``; the guarantee must
@@ -56,7 +56,7 @@ def poisoned_workspace(tmp_path: Path) -> Path:
     (ws / "hermes_cli").mkdir(parents=True)
     for rel in ("hermes_cli/__init__.py", "hermes_cli/main.py", f"{WORKER_MODULE.replace('.', '/')}.py",
                 "hermes_bootstrap.py",
-                "hermes_state_sessions.py", "hermes_constants.py", "cron/__init__.py",
+                "hermes_state_common.py", "hermes_constants.py", "cron/__init__.py",
                 "hermes_fork/__init__.py"):
         path = ws / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,9 +109,9 @@ def _interpreter_prefix(cmd: list[str]) -> list[str]:
 PROBE = r"""
 import importlib.util, json, os, sys
 out = {name: importlib.util.find_spec(name).origin
-       for name in ("hermes_cli", "hermes_bootstrap", "hermes_state_sessions", "hermes_constants")}
-import hermes_state_sessions  # the module that carried the conflict markers in t_f05dab8d
-out["imported"] = hermes_state_sessions.__file__
+       for name in ("hermes_cli", "hermes_bootstrap", "hermes_state_common", "hermes_constants")}
+import hermes_state_common  # a root module, like the hermes_state_sessions.py that carried the markers in t_f05dab8d
+out["imported"] = hermes_state_common.__file__
 from agent.runtime_cwd import resolve_context_cwd
 from agent.prompt_builder import build_context_files_prompt
 out["context_cwd"] = str(resolve_context_cwd())
@@ -122,7 +122,7 @@ print(json.dumps(out))
 
 
 def test_worker_imports_runtime_not_conflicted_workspace(spawn_capture, poisoned_workspace):
-    """RED on upstream: the shadow hermes_cli/hermes_state_sessions in the workspace win."""
+    """RED on upstream: the shadow hermes_cli/hermes_state_common in the workspace win."""
     cap = spawn_capture()
     assert cap["cwd"] == str(poisoned_workspace)  # tools still start in the workspace
     proc = subprocess.run(
@@ -132,7 +132,7 @@ def test_worker_imports_runtime_not_conflicted_workspace(spawn_capture, poisoned
     assert proc.returncode == 0, proc.stderr[-2000:]
     import json
     out = json.loads(proc.stdout.strip().splitlines()[-1])
-    for name in ("hermes_cli", "hermes_bootstrap", "hermes_state_sessions", "hermes_constants"):
+    for name in ("hermes_cli", "hermes_bootstrap", "hermes_state_common", "hermes_constants"):
         assert Path(out[name]).resolve().is_relative_to(RUNTIME_ROOT), (name, out[name])
         assert not Path(out[name]).resolve().is_relative_to(poisoned_workspace.resolve())
     # Workspace stays the task's working root: process cwd, TERMINAL_CWD and AGENTS.md.

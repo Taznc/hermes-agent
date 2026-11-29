@@ -22,7 +22,6 @@ Otherwise it is dormant (kept, not deleted) and the stored trigger is returned.
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 import threading
@@ -133,13 +132,12 @@ def _lazy_load(cc: Any, state: dict) -> None:
     state[_LOADED_FOR] = session_id  # first, so a reentrant read cannot repeat the load
     if not session_id:
         return
-    db = getattr(cc, "_session_db", None)
-    # Class-attribute check: a MagicMock session DB (upstream tests) has no such class attribute -> no-op.
-    if db is None or not callable(getattr(type(db), "get_session_model_config_value", None)):
+    db = _session_repository(cc)
+    if db is None:
         return
     inherited = False
     try:
-        raw = db.get_session_model_config_value(session_id, KEY)
+        raw = db.get_model_config_value(session_id, KEY)
         if raw is None:
             parent_id = _continuation_parent_id(db, session_id)
             if parent_id:
@@ -150,7 +148,7 @@ def _lazy_load(cc: Any, state: dict) -> None:
                     raw = (_durable_form(current) if current is not None and current.get("session_id") == parent_id
                            else None)
                 else:
-                    raw = db.get_session_model_config_value(parent_id, KEY)
+                    raw = db.get_model_config_value(parent_id, KEY)
                 inherited = raw is not None
     except Exception:
         logger.debug("compaction watermark load failed for session %s", session_id, exc_info=True)
@@ -176,30 +174,39 @@ def _lazy_load(cc: Any, state: dict) -> None:
 _CONTINUATION_EXCLUDING_MARKERS = ("_branched_from", "_reset_from", "_delegate_from")
 
 
-def _continuation_parent_id(db: Any, session_id: str) -> Optional[str]:
+def session_repository(store: Any) -> Any:
+    """``store.sessions`` when *store* is a storage-interface handle, else None.
+
+    Class-attribute check: a MagicMock store (upstream tests) has no such class attribute, so the watermark
+    stays in memory only."""
+    sessions = getattr(store, "sessions", None) if store is not None else None
+    if sessions is None or not callable(getattr(type(sessions), "get_model_config_value", None)):
+        return None
+    return sessions
+
+
+def _session_repository(cc: Any) -> Any:
+    """The compressor's sessions repository: its writer handle (``_store_interface``), else none."""
+    interface = getattr(cc, "_store_interface", None)
+    return session_repository(interface() if callable(interface) else None)
+
+
+def _continuation_parent_id(sessions: Any, session_id: str) -> Optional[str]:
     """The parent id when *session_id* is a compression continuation of it, else None.
 
     Legacy rotating compaction (``compression.in_place: false``) publishes the child with the agent's
     session-init ``model_config``, not a copy of the parent's, so the record would otherwise be lost at the
     rotation. Branch / reset / delegate children carry their marker and start at the default.
     """
-    getter = getattr(type(db), "get_session", None)
-    if not callable(getter):
-        return None
-    row = db.get_session(session_id) or {}
-    parent_id = row.get("parent_session_id")
+    row = sessions.get(session_id)
+    parent_id = getattr(row, "parent_session_id", None)
     if not parent_id:
         return None
-    config = row.get("model_config")
-    if isinstance(config, str):
-        try:
-            config = json.loads(config)
-        except ValueError:
-            config = None
-    if isinstance(config, dict) and any(config.get(m) for m in _CONTINUATION_EXCLUDING_MARKERS):
+    config = row.model_config if isinstance(row.model_config, dict) else dict(row.model_config or {})
+    if row.reset_from or row.branched_from or any(config.get(m) for m in _CONTINUATION_EXCLUDING_MARKERS):
         return None
-    parent = db.get_session(parent_id) or {}
-    return parent_id if parent.get("end_reason") == "compression" else None
+    parent = sessions.get(parent_id)
+    return parent_id if parent is not None and parent.end_reason == "compression" else None
 
 
 def effective_threshold_tokens(cc: Any, stored: int) -> int:
@@ -339,14 +346,14 @@ def schedule_durable_write(cc: Any, record: Optional[dict]) -> Optional[Future]:
     Returns the Future, or None when the compressor has no durable session row to write.
     """
     session_id = getattr(cc, "_session_id", "") or ""
-    db = getattr(cc, "_session_db", None)
-    if not session_id or db is None or not callable(getattr(type(db), "patch_session_model_config", None)):
+    db = _session_repository(cc)
+    if not session_id or db is None:
         return None
     value = _durable_form(record) if record is not None else CLEARED
 
     def _write() -> None:
         try:
-            db.patch_session_model_config(session_id, {KEY: value})
+            db.patch_model_config(session_id, {KEY: value})
         except Exception:
             logger.warning("Could not persist the compaction watermark for session %s", session_id, exc_info=True)
 

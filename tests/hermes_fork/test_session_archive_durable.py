@@ -6,14 +6,14 @@ import time
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from hermes_state import SessionDB
+from tests.hermes_fork.archive_store import ArchiveStore
 
 
 def test_durable_async_dispatch_blocks_without_live_registry(tmp_path, monkeypatch):
     from tools import async_delegation as async_work
 
     monkeypatch.setattr(async_work, "_records", {})
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")
     token = set_hermes_home_override(tmp_path)
     try:
@@ -44,7 +44,7 @@ def test_checkpoint_process_blocks_without_live_registry(tmp_path, monkeypatch):
         "_detached_host_fate",
         lambda self, pid, expected_start: "running",
     )
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")
     process = ProcessSession(
         id="proc_durable",

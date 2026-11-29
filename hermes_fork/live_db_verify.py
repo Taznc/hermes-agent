@@ -10,8 +10,9 @@ While a connection is live this module drops the raw header read and makes SQLit
 the verdict through its own connection, which is safe to open beside a live one. Zeroed or
 overwritten files still fail there. Offline files keep upstream's checks unchanged.
 
-Wiring (anchor ``live-db-header-check``): ``verify_sqlite_integrity`` passes its check flags
-through :func:`resolve_checks`.
+Wiring (anchor ``live-db-header-check``): the store admin's ``verify_sqlite_integrity``
+(``persistence/sqlite/admin/_backup.py``; ``hermes_cli.backup`` hands every store file such as
+``state.db`` to it) passes its check flags through :func:`resolve_checks`.
 
 Temporary: delete this module, its anchor and its tests when upstream lands
 NousResearch/hermes-agent#122990, which fixes the same false alarm.

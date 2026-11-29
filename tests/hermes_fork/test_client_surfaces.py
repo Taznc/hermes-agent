@@ -41,9 +41,9 @@ def test_switchboard_surface_is_admitted_and_restorable():
 
 def test_unknown_surface_is_still_refused():
     from gateway.session_surface import admit_surface
-    from hermes_state_runtime import RuntimeStoreError
+    from persistence.core.errors import AuthorityRefusal
 
-    with pytest.raises(RuntimeStoreError):
+    with pytest.raises(AuthorityRefusal):
         admit_surface({"surface": "telegram"})
 
 

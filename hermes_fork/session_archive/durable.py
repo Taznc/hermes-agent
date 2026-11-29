@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from pathlib import Path
 
-from .activity import home_matches
+from .activity import home_matches, store_home
 
 
 def _async_blockers(conn, ids):
@@ -107,7 +106,7 @@ def _mailbox_blockers(home, ids):
 def _admission_blockers(conn, ids):
     """Upstream's durable session FIFO (Bot Chat deliveries, queued prompts, automation, managed
     workers) replaced the mailbox as the place pending input waits; same states as
-    ``hermes_state_mutation_guards.require_idle``."""
+    ``persistence/sqlite/authority/_runtime_guards.require_idle``."""
     present = {row[0] for row in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_admissions','worker_executions')")}
     marks = ",".join("?" * len(ids))
@@ -125,7 +124,7 @@ def _admission_blockers(conn, ids):
 
 
 def blockers(db, ids, conn):
-    home = Path(db.db_path).resolve().parent
+    home = store_home(db)
     try:
         return (
             _async_blockers(conn, ids)

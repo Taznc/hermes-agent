@@ -1,10 +1,8 @@
 import type { ServerRequest } from '@hermes/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  handleServerRequest,
-  type ServerRequestContext
-} from '@/app/session/hooks/use-message-stream/gateway-event/server-requests'
+import type { ServerRequestContext } from '@/app/session/hooks/use-message-stream/gateway-event/server-request-context'
+import { handleServerRequest } from '@/app/session/hooks/use-message-stream/gateway-event/server-requests'
 import type { ClientSessionState } from '@/app/types'
 import { emitGatewayEvent, onGatewayEvent } from '@/contrib/events'
 import { registry } from '@/contrib/registry'

@@ -8,16 +8,17 @@ backend unit) ran as ``platform=tui`` — Desktop-only tools then answered "unsu
 
 import pytest
 
+from tests.fixtures.storage_seed import seed_session
 from tui_gateway import server
 
 
 @pytest.fixture
 def resume_env(monkeypatch, tmp_path):
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence, profile_scope
 
     monkeypatch.delenv("HERMES_DESKTOP", raising=False)
     monkeypatch.delenv("HERMES_DESKTOP_TERMINAL", raising=False)
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path), eager=True)
     monkeypatch.setattr(server, "_get_db", lambda: db)
     monkeypatch.setattr(server, "_enable_gateway_prompts", lambda: None)
     monkeypatch.setattr(server, "_schedule_agent_build", lambda sid: None)
@@ -35,15 +36,15 @@ def _resume(params: dict) -> dict:
 
 
 def test_resume_without_source_keeps_the_stored_desktop_surface(resume_env):
-    resume_env.create_session("row-desktop", source="desktop")
+    seed_session(resume_env, "row-desktop", "desktop")
     record = _resume({"session_id": "row-desktop"})
     assert record["source"] == "desktop"
     assert server._resolve_agent_platform(record["source"]) == "desktop"
-    assert resume_env.get_session("row-desktop")["source"] == "desktop"
+    assert resume_env.sessions.get("row-desktop").source == "desktop"
 
 
 def test_explicit_source_still_wins_over_the_stored_row(resume_env):
-    resume_env.create_session("row-desktop", source="desktop")
+    seed_session(resume_env, "row-desktop", "desktop")
     assert _resume({"session_id": "row-desktop", "source": "tui"})["source"] == "tui"
 
 

@@ -11,8 +11,13 @@ def telegram_accounting(monkeypatch):
     from contextvars import ContextVar
     import agent.aux_accounting as accounting
 
-    context = (SimpleNamespace(get_session=lambda sid: {'source': 'telegram'}), 's1')
+    store = SimpleNamespace(sessions=SimpleNamespace(get=lambda sid: SimpleNamespace(source='telegram')))
+    context = (store, store, 's1')  # (session_db, writer handle, session_id), as set_accounting_context publishes
     monkeypatch.setattr(accounting, '_accounting', ContextVar('test_title_accounting', default=context))
+
+
+def _raw_write(db, sql, params):
+    db.sessions._store.holder()._write_sql(sql, params)
 
 
 def test_manual_topic_protection_survives_reconstruction(tmp_path):
@@ -30,13 +35,15 @@ def make_projection(tmp_path):
     from hermes_fork.telegram_titles import TopicLedger, TitleProjector
     from gateway.config import Platform
     from gateway.session import SessionSource
-    from hermes_state import SessionDB
+    from persistence.conversation.sessions import TitleSource
+    from persistence_assembly import open_persistence, profile_scope
+    from tests.fixtures.storage_seed import seed_session
 
-    db = SessionDB(tmp_path / 'state.db')
-    db.create_session('s1', source='telegram')
-    db.enable_telegram_topic_mode(chat_id='100', user_id='5', profile_name='printlab')
-    db.bind_telegram_topic(chat_id='100', thread_id='7', user_id='5', session_key='agent:printlab:telegram:dm:100:7', session_id='s1', profile_name='printlab')
-    db.set_auto_title('s1', 'Printer connection', source='llm')
+    db = open_persistence(profile_scope(home=tmp_path), eager=True)
+    seed_session(db, 's1', 'telegram')
+    db.routing.enable_topic_mode(chat_id='100', user_id='5', profile_name='printlab')
+    db.routing.bind_topic(chat_id='100', thread_id='7', user_id='5', session_key='agent:printlab:telegram:dm:100:7', session_id='s1', profile_name='printlab')
+    db.sessions.set_auto_title('s1', 'Printer connection', source=TitleSource.LLM)
     source = SessionSource(platform=Platform.TELEGRAM, user_id='5', chat_id='100',
                            chat_type='dm', thread_id='7', profile='printlab')
     bot = SimpleNamespace(id=42, edit_forum_topic=AsyncMock(return_value=True))
@@ -57,9 +64,7 @@ async def test_real_sqlite_title_cas_projects_once(tmp_path):
     assert await projector.project(source, 's1')
     assert not await projector.project(source, 's1')
     assert bot.edit_forum_topic.await_count == 1
-    db._execute_write(lambda conn: conn.execute(
-        "UPDATE sessions SET title=? WHERE id=? AND title_source='llm'",
-        ('Printer repair', 's1')))
+    _raw_write(db, "UPDATE sessions SET title=? WHERE id=? AND title_source='llm'", ('Printer repair', 's1'))
     assert await projector.project(source, 's1')
     assert bot.edit_forum_topic.await_args.kwargs['name'] == 'Printer repair'
     assert ledger.get(key)['last_title'] == 'Printer repair'
@@ -76,16 +81,17 @@ async def test_protected_or_stale_topic_never_renames(tmp_path, guard):
         projector.runner._delivery_adapter_for(source).config.extra['dm_topics'] = [
             {'chat_id': 100, 'topics': [{'name': 'Chat', 'thread_id': 7}]}]
     elif guard == 'missing_binding':
-        db.delete_telegram_topic_binding(chat_id='100', thread_id='7', profile_name='printlab')
+        db.routing.delete_topic_binding(chat_id='100', thread_id='7', profile_name='printlab')
     elif guard == 'rebound':
-        db.create_session('s2', source='telegram')
-        db.bind_telegram_topic(chat_id='100', thread_id='7', user_id='5', session_key='agent:printlab:telegram:dm:100:7', session_id='s2', profile_name='printlab')
+        from tests.fixtures.storage_seed import seed_session
+        seed_session(db, 's2', 'telegram')
+        db.routing.bind_topic(chat_id='100', thread_id='7', user_id='5', session_key='agent:printlab:telegram:dm:100:7', session_id='s2', profile_name='printlab')
     elif guard == 'user_title':
-        db.set_session_title('s1', 'My chosen name')
+        db.sessions.set_title('s1', 'My chosen name')
     elif guard == 'unknown':
         projector.ledger = type(ledger)(tmp_path / 'other')
     elif guard in ('legacy', 'derived'):
-        db._execute_write(lambda conn: conn.execute('UPDATE sessions SET title_source=? WHERE id=?', (None if guard == 'legacy' else 'derived', 's1')))
+        _raw_write(db, 'UPDATE sessions SET title_source=? WHERE id=?', (None if guard == 'legacy' else 'derived', 's1'))
     elif guard == 'detached':
         from gateway.session_identity import replace_source
         source = replace_source(source, detached_route='agent:printlab:detached:s1')
@@ -139,7 +145,7 @@ async def test_watcher_coalesces_and_later_commit_projects(tmp_path):
         nonlocal calls
         calls += 1
         if calls == 2:
-            db._execute_write(lambda conn: conn.execute('UPDATE sessions SET title=? WHERE id=?', ('Printer repair', 's1')))
+            _raw_write(db, 'UPDATE sessions SET title=? WHERE id=?', ('Printer repair', 's1'))
         return await original(*args, **kwargs)
 
     projector.project = commit_then_project
@@ -317,7 +323,8 @@ def test_non_telegram_initial_prompt_unchanged_when_enabled(monkeypatch):
     monkeypatch.setattr(titles, '_settings', lambda home: {'enabled': True})
     original = 'Title instructions: 3 to 7 words. Return JSON.'
     for source in ['desktop', 'discord', 'cli']:
-        token = set_accounting_context(SimpleNamespace(get_session=lambda sid: {'source': source}), 's1')
+        store = SimpleNamespace(sessions=SimpleNamespace(get=lambda sid, s=source: SimpleNamespace(source=s)))
+        token = set_accounting_context(store, 's1')
         try:
             assert titles.title_prompt(original) == original
         finally:
@@ -343,7 +350,7 @@ async def test_post_window_title_change_reconciles_on_next_turn(tmp_path, monkey
     await titles.observe_topic_title(projector.runner, source, 'key', 's1', 'key', 1)
     await tasks[-1]
     assert not projector.watchers
-    db._execute_write(lambda conn: conn.execute('UPDATE sessions SET title=? WHERE id=?', ('Printer repair', 's1')))
+    _raw_write(db, 'UPDATE sessions SET title=? WHERE id=?', ('Printer repair', 's1'))
     await titles.observe_topic_title(projector.runner, source, 'key', 's1', 'key', 2)
     await tasks[-1]
     assert bot.edit_forum_topic.await_count == 2
@@ -358,7 +365,7 @@ async def test_explicit_title_command_preserves_manual_intent(tmp_path, monkeypa
 
     projector, db, source, bot, ledger, key = make_projection(tmp_path)
     title = 'My personally chosen printer setup title'
-    db.set_session_title('s1', title)
+    db.sessions.set_title('s1', title)
     if fixed:
         projector.runner._delivery_adapter_for(source).config.extra['dm_topics'] = [
             {'chat_id': 100, 'topics': [{'name': 'Chat', 'thread_id': 7}]}]

@@ -3,7 +3,7 @@
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from hermes_state import SessionDB
+from tests.hermes_fork.archive_store import ArchiveStore
 
 
 def test_queued_structured_api_run_blocks_its_session(tmp_path):
@@ -11,7 +11,7 @@ def test_queued_structured_api_run_blocks_its_session(tmp_path):
     from gateway.platforms import api_server_runs
     from gateway.platforms.api_server import APIServerAdapter
 
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "api_server")
     adapter = APIServerAdapter(PlatformConfig(enabled=True))
     token = set_hermes_home_override(tmp_path)
@@ -35,7 +35,7 @@ def test_foreign_profile_queued_run_does_not_block_same_id(tmp_path):
     from gateway.platforms import api_server_runs
     from gateway.platforms.api_server import APIServerAdapter
 
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "api_server")
     adapter = APIServerAdapter(PlatformConfig(enabled=True))
     token = set_hermes_home_override(tmp_path / "foreign")

@@ -79,6 +79,12 @@ class TopicLedger:
             conn.execute('UPDATE topics SET last_title=?, expected_title=? WHERE profile=? AND bot_id=? AND chat_id=? AND thread_id=? AND managed=1', (title, title, *key))
 
 
+def _title_source(session):
+    """A stored session's title provenance as its wire string (``llm``, ``user``, ``derived``), or None."""
+    source = session.title_source
+    return None if source is None else source.value
+
+
 def short_name(title):
     """Reject sentence/acknowledgement output rather than storing a chopped sentence."""
     title = ' '.join(str(title or '').split())
@@ -142,13 +148,13 @@ class TitleProjector:
         adapter = self.runner._delivery_adapter_for(source)
         if fixed_topic(adapter, self.ledger.path.parent.parent, key):
             return None
-        binding = db.get_telegram_topic_binding(chat_id=key[2], thread_id=key[3], profile_name=self.runner._telegram_topic_profile_name(source))
-        if not binding or binding.get('session_id') != session_id:
+        binding = db.routing.get_topic_binding(chat_id=key[2], thread_id=key[3], profile_name=self.runner._telegram_topic_profile_name(source))
+        if binding is None or binding.session_id != session_id:
             return None
-        session = db.get_session(session_id)
-        if not session or session.get('title_source') != 'llm':
+        session = db.sessions.get(session_id)
+        if session is None or _title_source(session) != 'llm':
             return None
-        title = short_name(session.get('title'))
+        title = short_name(session.title)
         return title if title and title != row['last_title'] else None
 
     async def project(self, source, session_id, *, current=lambda: True):
@@ -238,8 +244,10 @@ def title_prompt(prompt):
     if context is None or not _settings(get_hermes_home()):
         return prompt
     try:
-        session = context[0].get_session(context[1])
-        if not isinstance(session, dict) or session.get('source') != 'telegram':
+        # (session_db, its writer handle or None, session_id): agent.aux_accounting.
+        session_db, persistence, session_id = context
+        session = (persistence or session_db).sessions.get(session_id)
+        if session is None or session.source != 'telegram':
             return prompt
     except Exception:
         return prompt
@@ -313,13 +321,13 @@ async def manual_topic_title(runner, source, session_id, title):
         async with projector.locks.setdefault(key, asyncio.Lock()):
             def authorized():
                 db = runner._sync_session_db()
-                binding = db.get_telegram_topic_binding(chat_id=key[2], thread_id=key[3], profile_name=runner._telegram_topic_profile_name(source))
-                row = db.get_session(session_id)
+                binding = db.routing.get_topic_binding(chat_id=key[2], thread_id=key[3], profile_name=runner._telegram_topic_profile_name(source))
+                row = db.sessions.get(session_id)
                 adapter = runner._delivery_adapter_for(source)
                 if fixed_topic(adapter, projector.ledger.path.parent.parent, key):
                     return False
-                return (isinstance(binding, dict) and binding.get('session_id') == session_id
-                        and isinstance(row, dict) and row.get('title_source') == 'user' and row.get('title') == title)
+                return (binding is not None and binding.session_id == session_id
+                        and row is not None and _title_source(row) == 'user' and row.title == title)
 
             if not await asyncio.to_thread(authorized) or projector.route(source) != route:
                 return

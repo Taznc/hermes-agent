@@ -8,6 +8,7 @@ and durable writes go to the fork's single-worker executor.
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any, Optional
 
 from hermes_fork.compaction import watermark as wm
@@ -111,10 +112,15 @@ def compaction_defer(params: dict) -> dict:
 
 
 def _owner_db(session: dict):
-    """Profile-aware SessionDB context for *session*'s row (same helper the workdir RPCs use)."""
+    """The storage handle on *session*'s row (profile-aware, the same store the workdir RPCs use)."""
     from tui_gateway.session_workdir import _session_db
 
-    return _session_db(session)
+    @contextlib.contextmanager
+    def handle():
+        with _session_db(session) as db:
+            yield wm.session_repository(db)
+
+    return handle()
 
 
 def _durable_record(session: dict) -> Optional[dict]:
@@ -124,7 +130,7 @@ def _durable_record(session: dict) -> Optional[dict]:
     with _owner_db(session) as db:
         if db is None:
             return None
-        raw = db.get_session_model_config_value(key, wm.KEY)
+        raw = db.get_model_config_value(key, wm.KEY)
     record, _reason = wm.validate_record(raw) if raw is not None else (None, None)
     return record
 
@@ -137,7 +143,7 @@ def _clear_durable(session: dict) -> None:
     def _write() -> None:
         with _owner_db(session) as db:
             if db is not None:
-                db.patch_session_model_config(key, {wm.KEY: wm.CLEARED})
+                db.patch_model_config(key, {wm.KEY: wm.CLEARED})
 
     wm._get_executor().submit(_write)
 

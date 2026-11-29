@@ -1,7 +1,7 @@
 """End to end: "Keep full context" during a real automatic preflight compaction (spec §1.1, §1.3, §6.5).
 
 Drives upstream's real preflight (``agent.turn_context_compaction._preflight_compression``) on a real
-``AIAgent`` + ``SessionDB``: the owned ``_compress_context`` wrapper publishes its fence, the fake summariser
+``AIAgent`` on a real profile store: the owned ``_compress_context`` wrapper publishes its fence, the fake summariser
 blocks until that fence is cancelled, and ``defer_active_compaction`` runs from another thread (the gateway
 RPC thread in production). ``out.messages`` is what ``build_turn_context`` hands to the provider call.
 
@@ -25,21 +25,22 @@ from agent.turn_context_compaction import CompactionOutcome, _preflight_compress
 from hermes_fork.compaction import defer as defer_mod
 from hermes_fork.compaction import watermark as wm
 from hermes_fork.compaction.defer import defer_active_compaction
-from hermes_state import SessionDB
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
 
 SID = "DEFER_E2E"
 
 
 @pytest.fixture
 def env(tmp_path: Path):
-    db = SessionDB(db_path=tmp_path / "state.db")
-    db.create_session(SID, source="tui")
+    db = open_persistence(profile_scope(home=tmp_path), eager=True)
+    db.sessions.create(NewSession(session_id=SID, source="tui"))
     with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}), \
             patch("agent.context_compressor.get_model_context_length", return_value=1_000_000):
         from run_agent import AIAgent
 
         agent = AIAgent(api_key="test-key", base_url="https://openrouter.ai/api/v1", model="test/model",
-                        quiet_mode=True, session_db=db, session_id=SID, skip_context_files=True, skip_memory=True)
+                        quiet_mode=True, session_db=db, persistence=db, session_id=SID, skip_context_files=True, skip_memory=True)
         cc = agent.context_compressor
         cc.max_tokens = 32_000
         cc.threshold_percent = cc._base_threshold_percent = 0.50
@@ -107,15 +108,15 @@ def test_defer_keeps_the_full_transcript_and_does_not_rearm(env, monkeypatch):
     assert out.messages == original
     assert out.compressed is True and out.blocked is True  # one cancelled pass, no retry this turn
     # No rotation, no split: the session row is still the live one and has no compression child.
-    assert db.get_session(SID)["end_reason"] is None
-    assert db.find_live_compression_child(SID) is None
+    assert db.sessions.get(SID).end_reason is None
+    assert db.lineage.tip(SID) == SID
     # Raised watermark: the same token count no longer triggers; the next crossing does.
     cc = agent.context_compressor
     assert cc.threshold_tokens == 586_800
     assert cc.should_compress(490_000) is False
     assert cc.should_compress(586_800) is True
     wm._get_executor().submit(lambda: None).result(timeout=5)
-    assert db.get_session_model_config_value(SID, wm.KEY)["tokens"] == 586_800
+    assert db.sessions.get_model_config_value(SID, wm.KEY)["tokens"] == 586_800
 
 
 def test_without_the_raise_the_cancelled_attempt_rearms(env, monkeypatch):

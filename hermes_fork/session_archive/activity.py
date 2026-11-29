@@ -14,15 +14,20 @@ def owner_home(home=""):
     return str(home or get_hermes_home())
 
 
+def store_home(db):
+    """The profile home a store lives in: a SQLite ``StoreHolder`` by its file, a storage handle by its scope."""
+    if hasattr(db, "db_path"):
+        return Path(db.db_path).resolve().parent
+    return Path(db.scope.profile_dir)
+
+
 def home_matches(home, db):
-    return hermes_home_key(home or get_hermes_home()) == hermes_home_key(
-        Path(db.db_path).parent
-    )
+    return hermes_home_key(home or get_hermes_home()) == hermes_home_key(store_home(db))
 
 
 def agent_home(agent):
     db = getattr(agent, "_session_db", None)
-    return Path(db.db_path).parent if db is not None else None
+    return store_home(db) if db is not None else None
 
 
 def record_home(record):
@@ -75,9 +80,11 @@ def owned_work_scope(db, session_id, aliases=()):
     """
     from . import lineage_ids
 
-    with db._read_ctx() as conn:
-        ids = lineage_ids(conn, session_id) | set(aliases)
     srv = sys.modules.get("tui_gateway.server")
+    ids = set(aliases)
+    if srv is not None:  # the lineage only selects live TUI records; no TUI server, no read
+        with db._read_ctx() as conn:
+            ids |= lineage_ids(conn, session_id)
     children = sys.modules.get("tools.delegate_tool_registry")
     async_work = sys.modules.get("tools.async_delegation")
     processes = sys.modules.get("tools.process_registry")
@@ -139,7 +146,7 @@ class WorkSnapshot:
         self.changed = False
 
     def blockers(self, conn, session_id):
-        from hermes_state_sessions import _collect_delegate_child_ids
+        from persistence.sqlite.conversation._store.sessions import _collect_delegate_child_ids
 
         from . import lineage_ids
 

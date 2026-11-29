@@ -8,7 +8,8 @@ type UpdateSessionState = (
 
 /**
  * Release a window's Stop latch once the backend reports the stopped turn finished
- * (`session.info` running=false; anchor `stale-interrupt-release` in session-info.ts).
+ * (`session.info` running=false; anchor `stale-interrupt-release` in session-info.ts, which passes
+ * every `session.info` through: a missing session id or any other `running` value is a no-op).
  *
  * Stop sets `interrupted` on THIS window's copy of the session so the stopped turn's late events and
  * blocking requests are dropped. Upstream clears it only on this window's own submit, so when the next
@@ -17,6 +18,14 @@ type UpdateSessionState = (
  * card), beating the window that shows the chat. Events of the stopped turn precede its running=false
  * on the same socket, so nothing of that turn can arrive after the release.
  */
-export function releaseStoppedTurnLatch(sessionId: string, updateSessionState: UpdateSessionState): void {
+export function releaseStoppedTurnLatch(
+  sessionId: string | null | undefined,
+  running: unknown,
+  updateSessionState: UpdateSessionState
+): void {
+  if (!sessionId || running !== false) {
+    return
+  }
+
   updateSessionState(sessionId, state => (state.interrupted && !state.busy ? { ...state, interrupted: false } : state))
 }
