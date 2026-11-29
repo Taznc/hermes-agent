@@ -6,7 +6,7 @@ import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 from hermes_fork.session_archive import SessionArchiveBlocked, archive_blockers
-from hermes_state import SessionDB
+from tests.hermes_fork.archive_store import ArchiveStore
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,7 @@ def test_real_checkpoint_producer_archive_contract(tmp_path, monkeypatch, kind):
         writer._running[process.id] = process
     writer._write_checkpoint()
     assert checkpoint.is_file(), "Real producer did not write the checkpoint"
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")
     try:
         if kind == "owned":
@@ -56,7 +56,7 @@ def test_real_checkpoint_producer_archive_contract(tmp_path, monkeypatch, kind):
 def test_real_async_registration_blocks_before_persistence(tmp_path, monkeypatch):
     from tools import async_delegation as work
 
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")
     monkeypatch.setattr(work, "_records", {})
     seen = []

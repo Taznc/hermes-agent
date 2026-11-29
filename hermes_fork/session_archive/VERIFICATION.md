@@ -70,11 +70,13 @@ Do not edit fork-budget.json in this task. Register the new fork-owned `hermes_f
 
 - session-archive-messaging-guard: gateway/platforms/api_server.py (4)
 - session-archive-api-work: gateway/platforms/api_server_runs.py (3)
-- session-archive-authority-guard: hermes_state_runtime.py (5) — replaced session-archive-rest-guard (hermes_cli/web_routers/sessions.py) in the 2026-10-17 sync, when upstream routed every REST/owner/offline metadata edit through `mutate_runtime_session`
-- session-archive-retention-guard: hermes_state_maintenance.py (3)
-- session-archive-storage-guard: hermes_state_sessions.py (4)
+- session-archive-authority-guard: persistence/sqlite/authority/_mutation.py (4) — replaced session-archive-rest-guard (hermes_cli/web_routers/sessions.py) in the 2026-10-17 sync, when upstream routed every REST/owner/offline metadata edit through `mutate_runtime_session`; moved from hermes_state_runtime.py in the 2026-11-29 sync
+- session-archive-retention-guard: persistence/sqlite/housekeeping/maintenance.py (3) — on `auto_archive_lineage`, the idle sweep's per-lineage write (was `archive_stale_sessions` in hermes_state_maintenance.py)
+- session-archive-storage-guard: persistence/sqlite/conversation/_store/sessions.py (3) — `set_session_archived`, the write every `sessions.set_archived` verb commits through (was hermes_state_sessions.py)
 - session-archive-subagent-owner: tools/delegate_tool_registry.py (3)
 - session-archive-process-owner: tools/process_registry.py (5)
 - session-archive-rpc-guard: tui_gateway/methods_session.py (4)
+
+2026-11-29 sync: upstream removed the old SessionDB store (`hermes_state_sessions.py`, `_runtime.py`, `_maintenance.py`, ...) for the storage interface (`persistence/`). The three store guards were re-homed onto the SQLite backend's matching writes; the mechanism is now one `storage.AdmittedHolder` that runs the owned-work check inside upstream's own write transaction (the `TransactionView` / `archive_mutation` copies of upstream's setters were deleted). The messaging and RPC transports archive FIRST through the admitted `sessions.set_archived`, so a refusal still leaves the rest of a compound edit unapplied. A refusal on the authority seam is `AuthorityRefusal('session_archive_blocked')` (was `RuntimeStoreError`).
 
 Every anchor imports a reachable fork module. The process provenance field is checkpointed; child provenance is frozen at registration. No target was indexed.

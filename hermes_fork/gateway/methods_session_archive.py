@@ -27,15 +27,15 @@ def archive_status(params):
     import tui_gateway.server as server
 
     target, session, context = rpc_target(params, vars(server), writer=False)
-    with context as db:
-        if db is None:
+    with context as db, server._persistence_for(db) as store:
+        if store is None:
             raise ForkRpcError(5007, "Session storage unavailable")
         key = (
             session["session_key"]
             if session is not None
-            else db.resolve_session_id(target)
+            else store.sessions.resolve_id(target)
         )
         if not key:
             raise ForkRpcError(4001, "Session not found")
-        blockers = archive_blockers(db, key, (target,))
+        blockers = archive_blockers(store, key, (target,))
         return {"session_key": key, "archivable": not blockers, "blockers": blockers}

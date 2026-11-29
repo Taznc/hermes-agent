@@ -1,8 +1,12 @@
-"""``hermes_fork.plugin_update_activation``: a changed plugin update reaches every serve backend.
+"""A changed plugin update reaches every serve backend (``serve-peer-activation``).
 
 Reviewer ask on t_d3791089: ``hermes plugins update`` (git pull and catalog re-pin) and the dashboard
 git update never called ``activate_plugin_now``, so the ``serve-peer-activation`` anchor never ran
-and both backends kept the old plugin. These tests drive the REAL update entry points (the facade
+and both backends kept the old plugin. The fork's ``plugin-update-activation`` wrapper fixed that until
+upstream b86c0b68784 (#153300) made both update entry points activate a changed update themselves; the
+wrapper was retired in the 2026-11-29 sync (it double-activated). These tests stay as the regression
+for the fork requirement: a changed update reaches EVERY serve backend, once, through upstream's path.
+They drive the REAL update entry points (the facade
 names the CLI dispatch table and the dashboard route call) against real catalog/custom installs in a
 temp HERMES_HOME (``installed`` fixture, real PM transaction), with the same two-backend topology as
 ``test_serve_peers``: a host owner holding the real host lock and record, and a second backend that
@@ -113,23 +117,10 @@ def test_failed_cli_update_activates_nothing(backends, monkeypatch):
     assert dashboard.calls == [] and desktop.calls == []
 
 
-@pytest.mark.parametrize("installed", ["custom"], indirect=True)
-def test_unattended_auto_apply_keeps_upstream_behaviour(backends):
-    """``plugins_cadence`` auto-apply (interactive=False) is out of scope: no activation added."""
-    from hermes_cli import plugins_cmd as pc
-
-    (_, _, repo, target, state), dashboard, desktop, _ = backends
-    state["sha"] = _version(repo, "2.0.0")
-    pc.cmd_update("transactional", interactive=False)
-
-    assert "2.0.0" in (target / "__init__.py").read_text()
-    assert dashboard.calls == [] and desktop.calls == []
-
-
 @pytest.mark.parametrize("installed", ["catalog", "custom"], indirect=True)
 def test_changed_dashboard_update_activates_in_process_and_every_sibling(backends, monkeypatch):
     """The dashboard route runs in one backend: it goes live in-process and POSTs the others once each.
-    The catalog branch already activated upstream; the wrapper must not activate it a second time."""
+    Each branch (catalog re-pin and git pull) activates exactly once."""
     from hermes_cli import plugins_activation
     from hermes_cli import plugins_cmd as pc
 

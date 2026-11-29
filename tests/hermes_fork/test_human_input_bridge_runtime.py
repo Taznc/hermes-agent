@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from tests.waiting import wait_until
 
 from gateway.config import Platform
+from gateway.turn_context import TurnContext
 from hermes_fork.human_input_bridge.mailbox import Mailbox
 
 RECIPIENT = dict(user_id=1, chat_id=2, thread_id=None, bot_id=3)
@@ -89,7 +90,7 @@ def test_production_turn_runner_binds_and_releases_messaging_ask(tmp_path, monke
         "human_input_bridge": {"enabled": True, "telegram": RECIPIENT}})
     turn = object.__new__(TurnRunner)
     turn._approval_owner = None
-    turn._ctx = SimpleNamespace(session_key="source", session_id="source", message="question",
+    turn._ctx = TurnContext(session_key="source", session_id="source", message="question",
         title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
         moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
         source=SimpleNamespace(platform=Platform.TELEGRAM))
@@ -129,7 +130,7 @@ def test_non_presenter_messaging_turn_falls_back_instead_of_mailbox(tmp_path, mo
         "human_input_bridge": {"enabled": True, "telegram": RECIPIENT}})
     turn = object.__new__(TurnRunner)
     turn._approval_owner = None
-    turn._ctx = SimpleNamespace(session_key="source", session_id="source", message="question",
+    turn._ctx = TurnContext(session_key="source", session_id="source", message="question",
         title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
         moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
         source=SimpleNamespace(platform=Platform("mattermost")))
@@ -208,7 +209,7 @@ def test_production_authority_clarify_preserves_local_lock(tmp_path, monkeypatch
     events.fanout.attach(Viewer())
     turn = object.__new__(TurnRunner)
     turn._approval_owner = (SimpleNamespace(sessions={"canonical": SimpleNamespace(event_stream=events)}), "canonical", "epoch")
-    turn._ctx = SimpleNamespace(session_key="canonical", session_id="canonical", message="question",
+    turn._ctx = TurnContext(session_key="canonical", session_id="canonical", message="question",
         source=SimpleNamespace(platform=Platform.LOCAL), title_user_message=None,
         persist_user_display_kind=None, persist_user_display_metadata=None, moa_config=None,
         inbound_message_id=None, mute_notification_reply=False, reply_expected=True)

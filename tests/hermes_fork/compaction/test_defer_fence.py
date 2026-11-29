@@ -20,21 +20,22 @@ from agent.conversation_compression import CompressionCommitFence
 from hermes_fork.compaction import defer as defer_mod
 from hermes_fork.compaction import watermark as wm
 from hermes_fork.compaction.defer import defer_active_compaction
-from hermes_state import SessionDB
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
 
 BASE = 484_000
 
 
 @pytest.fixture
 def agent(tmp_path: Path):
-    db = SessionDB(db_path=tmp_path / "state.db")
-    db.create_session("DEFER", source="tui")
+    db = open_persistence(profile_scope(home=tmp_path), eager=True)
+    db.sessions.create(NewSession(session_id="DEFER", source="tui"))
     with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}), \
             patch("agent.context_compressor.get_model_context_length", return_value=1_000_000):
         from run_agent import AIAgent
 
         a = AIAgent(api_key="test-key", base_url="https://openrouter.ai/api/v1", model="test/model",
-                    quiet_mode=True, session_db=db, session_id="DEFER", skip_context_files=True, skip_memory=True)
+                    quiet_mode=True, session_db=db, persistence=db, session_id="DEFER", skip_context_files=True, skip_memory=True)
         cc = a.context_compressor
         cc.max_tokens = 32_000
         cc.threshold_percent = cc._base_threshold_percent = 0.50
@@ -78,7 +79,7 @@ def test_pending_defer_cancels_the_fence_and_raises(agent):
     assert fence.is_cancelled
     assert agent.context_compressor.threshold_tokens == 586_800
     wm._get_executor().submit(lambda: None).result(timeout=5)
-    assert agent._session_db.get_session_model_config_value("DEFER", wm.KEY)["tokens"] == 586_800
+    assert agent._session_db.sessions.get_model_config_value("DEFER", wm.KEY)["tokens"] == 586_800
 
 
 def test_pending_defer_has_no_hard_interrupt_fan_out(agent, worker_spy):

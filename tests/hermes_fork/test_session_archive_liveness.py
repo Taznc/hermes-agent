@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from hermes_state import SessionDB
+from tests.hermes_fork.archive_store import ArchiveStore
 
 
 @pytest.fixture
 def db(tmp_path):
-    database = SessionDB(tmp_path / "state.db")
+    database = ArchiveStore(tmp_path)
     database.create_session("parent", source="desktop")
     yield database
     database.close()
@@ -25,7 +25,7 @@ def runtime(db, monkeypatch):
     from tools.process_registry import process_registry
 
     monkeypatch.setattr(srv, "_sessions", {})
-    monkeypatch.setattr(srv, "_get_db", lambda: db)
+    monkeypatch.setattr(srv, "_get_db", lambda: db.handle)
     monkeypatch.setattr(children, "_active_subagents", {})
     monkeypatch.setattr(async_delegation, "_records", {})
     monkeypatch.setattr(process_registry, "_running", {})
@@ -37,7 +37,7 @@ def test_live_work_blocks_but_idle_open_does_not(db, runtime, flag):
     srv, _, _ = runtime
     record = {
         "session_key": "parent",
-        "agent": SimpleNamespace(session_id="parent", _session_db=db),
+        "agent": SimpleNamespace(session_id="parent", _session_db=db.handle),
         "profile_home": str(db.db_path.parent),
         "history_lock": threading.RLock(),
     }
@@ -109,7 +109,7 @@ def test_stale_client_check_cannot_win_over_new_turn_lease(db, runtime):
     started = threading.Event()
 
     def start_work():
-        assert db.try_acquire_session_turn_lease(
+        assert db.try_acquire_turn_lease(
             "parent", f"pid={os.getpid()}:turn=race"
         )
         started.set()
@@ -124,10 +124,10 @@ def test_stale_client_check_cannot_win_over_new_turn_lease(db, runtime):
 
 def test_retention_archive_skips_active_owned_work(db, runtime):
     _, children, _ = runtime
-    db._write_sql("UPDATE sessions SET started_at=1, ended_at=2 WHERE id='parent'")
+    db.write_sql("UPDATE sessions SET started_at=1, ended_at=2 WHERE id='parent'")
     children._active_subagents["retained-child"] = {
         "owner_agent_session_id": "parent",
         "owner_profile_home": str(db.db_path.parent),
     }
-    assert db.archive_stale_sessions(1) == 0
+    db.run_auto_archive(1)
     assert db.get_session("parent")["archived"] == 0

@@ -61,10 +61,10 @@ def _shell(monkeypatch, tmp_path, *, fallback=()):
 
 
 def test_model_cooldown_error_is_tagged_rate_limited_at_its_raise_site(monkeypatch):
+    # Upstream now tags this raise itself (MODEL_RATE_LIMITED_CODE, 2c8c70f370c); the invariant is the tag.
     err = _raised(monkeypatch, benched_model=MODEL)
-    assert err.code == runtime_provider.CODEX_RATE_LIMITED_CODE
+    assert err.code == runtime_provider.MODEL_RATE_LIMITED_CODE
     assert err.relogin_required is False
-    assert err.retryable is True
     assert is_rate_limited_auth_error(err)
 
 

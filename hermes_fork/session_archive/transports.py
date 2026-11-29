@@ -1,4 +1,8 @@
-"""Transport adapters share admission and canonical setters in one transaction."""
+"""Transport adapters: a refused archive answers each transport's own error shape.
+
+The admission itself lives at the store (``storage.admit_archive``); these adapters only order the
+work so a refused archive leaves the rest of a compound edit unapplied, and map the refusal.
+"""
 
 from __future__ import annotations
 
@@ -6,64 +10,30 @@ import asyncio
 
 from hermes_constants import get_hermes_home, hermes_home_key
 
-from . import SessionArchiveBlocked, TransactionView, assert_archivable
-from .activity import owned_work_scope, record_home
+from . import SessionArchiveBlocked
+from .activity import record_home
 
 
-def archive_mutation(db, session_id, mutate, aliases=()):
-    events = []
-    with owned_work_scope(db, session_id, aliases) as work:
+async def messaging_patch(store, session_id, body):
+    """``PATCH /api/sessions/{id}`` on the API server (anchor ``session-archive-messaging-guard``).
 
-        def update(conn):
-            events.clear()  # the write may retry; keep only the committed attempt's flips
-            assert_archivable(db, conn, session_id, work)
-            view = TransactionView(db, conn)
-            result = mutate(view)
-            events.extend(view.archive_events)
-            return result
-
-        result = db._execute_write(update)
-    # Upstream's on_session_delete (#124511) for each deliberate archive, after commit.
-    from hermes_state_common import emit_session_deleted
-
-    for ids, primary in events:
-        emit_session_deleted(db, ids, reason="archive", primary=primary)
-    return result
-
-
-async def messaging_patch(adapter, db, session_id, body):
-    from aiohttp import web
-
+    An archive in *body* runs FIRST, through the admitted ``sessions.set_archived``: refused, the
+    handler answers 409 ``session_archive_blocked`` before any other field (title, hidden, pinned,
+    unread, end_reason) is written; committed, ``archived`` is taken out of *body* and upstream applies
+    the remaining fields. ``None`` lets the handler continue."""
+    if body.get("archived") is not True:
+        return None
     from gateway.platforms.api_server import _error_response
-
-    def mutate(view):
-        if "title" in body:
-            view.set_session_title(
-                session_id, "" if body["title"] is None else str(body["title"])
-            )
-        for flag, setter in (
-            ("archived", view.set_session_archived),
-            ("hidden", view.set_session_hidden),
-            ("pinned", view.set_session_pinned),
-        ):
-            if flag in body:
-                setter(session_id, body[flag])
-        if "unread" in body:
-            view.set_session_read(session_id, read=not body["unread"])
-        if body.get("end_reason"):
-            view.end_session(session_id, str(body["end_reason"]))
-        return view.get_session(session_id)
+    from session_retention import emit_session_deleted
 
     try:
-        session = await asyncio.to_thread(archive_mutation, db, session_id, mutate)
+        change = await store.aio.sessions.set_archived(session_id, True)
     except SessionArchiveBlocked as exc:
         return _error_response(str(exc), 409, code="session_archive_blocked")
-    except ValueError as exc:
-        return _error_response(str(exc), 400, code="invalid_title")
-    return web.json_response({
-        "object": "hermes.session",
-        "session": adapter._session_response(session),
-    })
+    del body["archived"]
+    await asyncio.to_thread(emit_session_deleted, store.scope.profile_dir, change.archived_ids,
+                            reason="archive", primary=session_id)
+    return None
 
 
 def rpc_target(params, scope, *, writer=True):
@@ -85,29 +55,24 @@ def rpc_target(params, scope, *, writer=True):
 
 
 def archive_rpc(rid, params, scope):
+    """``session.archive`` with ``archived`` true (anchor ``session-archive-rpc-guard``): a refusal is
+    error 4024 with the blockers named, and a busy live draft is not deferred as ``pending_archived``."""
+    from session_retention import emit_session_deleted
+
     target, session, context = rpc_target(params, scope)
     if not target:
         return scope["_err"](rid, 4006, "session_id required")
-    with context as db:
-        if db is None:
+    with context as db, scope["_persistence_for"](db) as persistence:
+        if persistence is None:
             return scope["_db_unavailable_error"](rid, code=5007)
-        key = (
-            session["session_key"]
-            if session is not None
-            else (
-                db.resolve_session_id(target)
-                if hasattr(db, "resolve_session_id")
-                else target
-            )
-        )
-        if not key:
-            return scope["_err"](rid, 4001, "session not found")
         try:
-            changed = archive_mutation(
-                db, key, lambda view: view.set_session_archived(key, True), (target,)
-            )
-            if session is not None and not changed:
-                session["pending_archived"] = True
+            key = session["session_key"] if session is not None else persistence.sessions.resolve_id(target)
+            if not key:
+                return scope["_err"](rid, 4001, "session not found")
+            change = persistence.sessions.set_archived(key, True)
+            if session is not None and not change.changed:
+                session["pending_archived"] = True  # no row yet: _ensure_session_db_row applies it
+            emit_session_deleted(persistence.scope.profile_dir, change.archived_ids, reason="archive", primary=key)
             return scope["_ok"](rid, {"archived": True, "session_key": key})
         except SessionArchiveBlocked as exc:
             return scope["_err"](rid, 4024, str(exc))

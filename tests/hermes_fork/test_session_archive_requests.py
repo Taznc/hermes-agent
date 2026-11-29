@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from hermes_state import SessionDB
+from tests.hermes_fork.archive_store import ArchiveStore
 
 
 @pytest.fixture
 def db(tmp_path):
-    db = SessionDB(tmp_path / "state.db")
+    db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")
     yield db
     db.close()
@@ -25,7 +25,7 @@ def test_plugin_ui_waiting_request_blocks_idle_parent(db, monkeypatch):
         "session_key": "parent",
         "profile_home": str(db.db_path.parent),
         "history_lock": threading.RLock(),
-        "agent": SimpleNamespace(session_id="parent", _session_db=db),
+        "agent": SimpleNamespace(session_id="parent", _session_db=db.handle),
     }
     monkeypatch.setattr(srv, "_sessions", {"live": parent})
     request = server_requests.ServerRequest(
@@ -39,11 +39,9 @@ def test_plugin_ui_waiting_request_blocks_idle_parent(db, monkeypatch):
 
 def test_mailbox_queued_work_blocks_without_running_parent(db):
     """A Bot Chat delivery now waits in upstream's durable session FIFO, not a mailbox file."""
-    import hermes_state_runtime as rt
-
-    epoch = rt.begin_runtime_epoch(db, instance_id="owner")
-    rt.admit_session_input(db, epoch=epoch, principal_id="owner", session_id="parent",
-                           request_id="bot:" + "a" * 32, payload={"text": "pending work"})
+    epoch = db.begin_epoch()
+    db.handle.admissions.admit(epoch=epoch, principal_id="owner", session_id="parent",
+                               request_id="bot:" + "a" * 32, payload={"text": "pending work"})
     with pytest.raises(ValueError, match="pending_session_admission"):
         db.set_session_archived("parent", True)
     assert not db.get_session("parent")["archived"]
@@ -93,7 +91,7 @@ def test_rpc_foreign_live_id_cannot_redirect_or_block_requested_profile(
 
     @contextmanager
     def profile_db(params, *, writer=False):
-        yield db
+        yield db.handle
 
     monkeypatch.setattr(srv, "_profile_db", profile_db)
     response = srv._methods["session.archive"](
