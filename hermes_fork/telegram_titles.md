@@ -67,6 +67,9 @@ Explicit `/title` requests have a separate user-authoritative path: they may
 rename an ordinary topic and revoke future automatic ownership, but cannot
 rename fixed configured topics. All behavior is fork-owned in
 `hermes_fork/telegram_titles.py`; tests in `tests/hermes_fork/test_telegram_titles.py`.
+The `agent/title_generator.py` anchor now reaches `title_prompt` through
+`hermes_fork/session_titles.py` (see `session_titles.md`), which applies the
+all-surface 2–4 word rule first.
 
 Upstream has overlapping compact-topic/manual-title proposals; remove this
 compatibility shim when the shipped upstream contract covers the behavior.

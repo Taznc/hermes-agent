@@ -136,6 +136,8 @@ _TITLE_PROMPT_TEMPLATE = (
     'does not respond on mobile devices"}\n\n'
     'Reply with JSON only: {"title": "..."}'
 )
+# >>> FORK ANCHOR: short-session-titles <<< (T2; hermes_fork.session_titles)
+from hermes_fork.session_titles import ECHO_REJECT as _EXAMPLE_ECHO_REJECT, PROMPT_TEMPLATE as _TITLE_PROMPT_TEMPLATE
 
 _LANGUAGE_RULE_MATCH_USER = "- Write the title in the same language as the user's message."
 _LANGUAGE_RULE_PINNED = "- Write the title in {language}."
@@ -640,8 +642,8 @@ def generate_title(
     prompt = _TITLE_PROMPT_TEMPLATE.replace(
         "__LANGUAGE_RULE__", _LANGUAGE_RULE_PINNED.format(language=language) if language else _LANGUAGE_RULE_MATCH_USER,
     )
-    # >>> FORK ANCHOR: short-topic-title-prompt <<< (T2; hermes_fork.telegram_titles)
-    from hermes_fork.telegram_titles import title_prompt
+    # >>> FORK ANCHOR: short-topic-title-prompt <<< (T2; hermes_fork.session_titles -> telegram_titles)
+    from hermes_fork.session_titles import title_prompt
     prompt = title_prompt(prompt)
     try:
         # Use the provider's default temperature instead of forcing 0.3.

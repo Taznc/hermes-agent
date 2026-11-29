@@ -65,3 +65,18 @@ def _telegram_recipient(raw):
     if recipient["thread_id"] is not None and type(recipient["thread_id"]) is not int:
         raise ValueError("human_input_bridge.telegram.thread_id must be an integer or null")
     return recipient
+
+
+# auxiliary.title_generation.max_words: the upper bound in the title prompt's word rule
+# (hermes_fork.session_titles). 12 is the answer-shaped guard's ceiling in agent/title_generator.py;
+# a larger limit would ask for titles that guard rejects.
+TITLE_MAX_WORDS_DEFAULT = 4
+TITLE_MAX_WORDS_CEILING = 12
+
+
+def title_max_words(title_config):
+    """``max_words`` from the ``auxiliary.title_generation`` mapping; anything but an int in 1..12 -> 4."""
+    raw = title_config.get("max_words") if isinstance(title_config, Mapping) else None
+    if type(raw) is int and 1 <= raw <= TITLE_MAX_WORDS_CEILING:
+        return raw
+    return TITLE_MAX_WORDS_DEFAULT
