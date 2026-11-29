@@ -148,6 +148,15 @@ def _install_gateway_seams(server) -> None:
         logger.exception("loop stall dump failed to install; stalls stay undiagnosable")
 
     try:
+        # session_message (fork-session-message plugin) reaches this backend's live sessions.
+        from hermes_fork.session_message import install as install_session_message
+        install_session_message(server)
+    except Exception:
+        if _contracts.STRICT:
+            raise
+        logger.exception("session_message seam failed to install; the tool reports it is unavailable")
+
+    try:
         from hermes_fork.gateway.session_surface import install as install_session_surface
         install_session_surface(server)
     except Exception:
