@@ -71,6 +71,15 @@ def provenance(path: Path) -> Optional[tuple[str, str]]:
         return None
 
 
+def marker_names_task(task_id: str, path: Path, branch: str) -> bool:
+    """Whether ``path``'s dispatch-time marker names ``task_id`` on ``branch``, whatever HEAD is now.
+
+    This is the dispatch-time reuse test. Workers legitimately switch branches or detach inside
+    their own worktree (inspecting or pushing a PR branch), and that must not cost them the tree.
+    Teardown stays on the stricter :func:`worktree_owned_by_task`."""
+    return provenance(path) == (task_id, branch)
+
+
 def worktree_owned_by_task(task_id: str, path: Path, branch_name: Optional[str]) -> bool:
     """Whether the checkout at ``path`` is on the branch the task owns AND carries its marker.
 
@@ -147,18 +156,38 @@ def legacy_canonical_resume(task, path: Path, branch_name: str, conn: Optional[s
     return row is not None
 
 
+def _record_workspace_fallback(task, requested: Path, fallback: Path, reason: str,
+                               conn: Optional[sqlite3.Connection]) -> None:
+    """Make the resolver's fallback visible: a WARNING, plus a ``workspace_fallback`` event when
+    a board connection is available. The event is observability only, so a board write failure
+    is logged and never fails the dispatch."""
+    kb = _ws()._kb
+    kb._log.warning("Task %s: workspace %s is not its own worktree (%s); using %s instead",
+                    task.id, requested, reason, fallback)
+    if conn is None:
+        return
+    try:
+        with kb.write_txn(conn):
+            kb._append_event(conn, task.id, "workspace_fallback",
+                             {"from": str(requested), "to": str(fallback), "reason": reason},
+                             run_id=task.current_run_id)
+    except sqlite3.Error as exc:
+        kb._log.warning("Task %s: could not record workspace_fallback event: %s", task.id, exc)
+
+
 # ------------------------------------------------------- replacements for kanban_db_workspace.<name>
 
 
 def ensure_git_worktree(repo_root: Path, target: Path, branch_name: str, task_id: Optional[str] = None) -> None:
     """Replaces ``_ensure_git_worktree``: materialize ``target`` as a linked git worktree under
-    ``repo_root``. An existing checkout is reused only when it carries ``task_id``'s marker on the
-    task's branch; otherwise it is refused. A freshly created tree gets the marker."""
+    ``repo_root``. An existing checkout is reused only when its marker names ``task_id`` and
+    the task's branch (wherever HEAD is now); otherwise it is refused. A freshly created tree gets
+    the marker."""
     ws = _ws()
     target = target.expanduser()
     repo_common = ws._git_common_dir(repo_root)
     if target.exists() and repo_common is not None and ws._path_key(ws._git_common_dir(target)) == ws._path_key(repo_common):
-        if task_id and worktree_owned_by_task(task_id, target, branch_name):
+        if task_id and marker_names_task(task_id, target, branch_name):
             return
         raise ValueError(f"Refusing to adopt existing unowned worktree at {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -192,9 +221,11 @@ def resolve_worktree_workspace(task, *, board: Optional[str] = None,
                                conn: Optional[sqlite3.Connection] = None) -> tuple[Path, str]:
     """Replaces ``_resolve_worktree_workspace``. Same resolution as upstream (board
     ``default_workdir`` anchor, repo-root anchor, concrete path), except that an existing checkout
-    is reused only with this task's marker; an unmarked checkout of the task's branch is resumed
-    only via :func:`legacy_canonical_resume` (needs ``conn``) and otherwise refused; and a sibling's
-    occupied path falls back to ``<repo>/.worktrees/<id>`` or is refused, never reused."""
+    is reused only when its marker names this task and the card's branch (HEAD may be anywhere:
+    the card's branch is returned, never the checked-out one); an unmarked checkout of the task's
+    branch is resumed only via :func:`legacy_canonical_resume` (needs ``conn``) and otherwise
+    refused; and any other occupied path falls back to ``<repo>/.worktrees/<id>`` (logged, plus a
+    ``workspace_fallback`` event when ``conn`` is given) or is refused, never reused."""
     ws = _ws()
     branch_name = (task.branch_name or "").strip() or f"wt/{task.id}"
     if not task.workspace_path:
@@ -230,10 +261,13 @@ def resolve_worktree_workspace(task, *, board: Optional[str] = None,
     requested_resolved = requested.resolve(strict=False)
 
     if requested.exists() and ws._is_linked_worktree_checkout(requested):
+        # Our own marked tree is ours wherever its HEAD points: a worker that checked out or
+        # detached onto a PR branch must get the same tree back, under the CARD's branch.
+        if marker_names_task(task.id, requested, branch_name):
+            return requested_resolved, branch_name
         actual_branch = ws._git_current_branch(requested)
-        if actual_branch == branch_name and worktree_owned_by_task(task.id, requested, branch_name):
-            return requested_resolved, actual_branch
-        if actual_branch == branch_name and provenance(requested) is None:
+        marker = provenance(requested)
+        if actual_branch == branch_name and marker is None:
             if legacy_canonical_resume(task, requested, branch_name, conn):
                 ws._kb._log.warning(
                     "Resuming legacy unmarked worktree %s for task %s; automatic teardown disabled",
@@ -244,17 +278,22 @@ def resolve_worktree_workspace(task, *, board: Optional[str] = None,
             # fresh fallback: that would strand its work (or adopt a foreign tree).
             raise ValueError(f"Refusing to dispatch task {task.id} into unowned worktree {requested}; "
                              "legacy recovery requires a canonical checkout and a prior worker run")
-        # The requested path is an existing checkout of a DIFFERENT task's
-        # branch (decompose children inherit the root's workspace_path
-        # verbatim, so siblings all point here). Reusing it would run this task
-        # on the other task's branch — silent cross-task provenance corruption,
-        # unsafe under concurrency — so fall back to our own worktree.
+        # The requested path is not this task's tree: unmarked, or marked for another task or
+        # branch (decompose children inherit the root's workspace_path verbatim, so siblings all
+        # point here). Reusing it would run this task on someone else's checkout — silent
+        # cross-task provenance corruption, unsafe under concurrency — so fall back to our own
+        # worktree, and say so: the dispatcher persists the new path over the card's.
         common = ws._git_common_dir(requested)
         fallback_root = common.parent if common and common.name == ".git" else None
         if fallback_root is not None:
             fallback = fallback_root / ".worktrees" / task.id
             if ws._path_key(fallback.resolve(strict=False)) != ws._path_key(requested_resolved):
                 ws._ensure_git_worktree(fallback_root, fallback, branch_name, task.id)
+                if marker is None:
+                    reason = f"unmarked checkout on {actual_branch or '<detached HEAD>'}"
+                else:
+                    reason = f"marker names task {marker[0]} on branch {marker[1]}"
+                _record_workspace_fallback(task, requested_resolved, fallback.resolve(strict=False), reason, conn)
                 return fallback.resolve(strict=False), branch_name
         raise ValueError(f"Refusing to dispatch task {task.id} into unowned worktree {requested}")
 
