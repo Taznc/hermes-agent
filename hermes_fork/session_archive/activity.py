@@ -80,9 +80,11 @@ def owned_work_scope(db, session_id, aliases=()):
     """
     from . import lineage_ids
 
-    with db._read_ctx() as conn:
-        ids = lineage_ids(conn, session_id) | set(aliases)
     srv = sys.modules.get("tui_gateway.server")
+    ids = set(aliases)
+    if srv is not None:  # the lineage only selects live TUI records; no TUI server, no read
+        with db._read_ctx() as conn:
+            ids |= lineage_ids(conn, session_id)
     children = sys.modules.get("tools.delegate_tool_registry")
     async_work = sys.modules.get("tools.async_delegation")
     processes = sys.modules.get("tools.process_registry")

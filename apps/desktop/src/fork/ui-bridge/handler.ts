@@ -1,4 +1,4 @@
-import type { ServerRequestContext } from '@/app/session/hooks/use-message-stream/gateway-event/server-requests'
+import type { ServerRequestContext } from '@/app/session/hooks/use-message-stream/gateway-event/server-request-context'
 import { $diskPluginsScanPending } from '@/contrib/runtime-loader'
 import {
   deferUiRequest,

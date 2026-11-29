@@ -6,7 +6,7 @@ import type { FC } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { SessionView } from '@/app/chat/session-view'
-import type { ServerRequestContext } from '@/app/session/hooks/use-message-stream/gateway-event/server-requests'
+import type { ServerRequestContext } from '@/app/session/hooks/use-message-stream/gateway-event/server-request-context'
 import { registry } from '@/contrib/registry'
 import type { UiRequestRenderProps, UiToolResultRenderProps } from '@/fork/ui-bridge/types'
 import type { ChatMessage } from '@/lib/chat-messages'
