@@ -131,3 +131,9 @@ def arm_surface_turn(agent, notes=(), voice_turn=False):
     agent._voice_turn_pending = bool(voice_turn) or surface_voice_turn()
     agent._gateway_turn_context_notes = '\n\n'.join(
         note for note in (*notes, surface_turn_note(agent)) if note)
+
+
+# >>> FORK ANCHOR: fork-surface-context <<<
+from hermes_fork.client_surfaces import wrap_admission as _fork_wrap_admission
+submit_surface_fields, admit_surface, restore_surface = _fork_wrap_admission(submit_surface_fields, admit_surface, restore_surface)
+# <<< FORK ANCHOR >>>

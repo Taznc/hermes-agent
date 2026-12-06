@@ -906,6 +906,10 @@ def _(rid, params: dict) -> dict:
     session["voice_live_context"] = (
         voice_context[:6000] if session["client_surface"] == "voice-live" and isinstance(voice_context, str) else "")
     session["voice_turn"] = params.get("voice_turn") is True
+    # >>> FORK ANCHOR: fork-surface-context <<<
+    from hermes_fork.client_surfaces import legacy_context as _fork_legacy_context
+    session["surface_context"] = _fork_legacy_context(params)  # rewritten every submit; {} when absent/invalid
+    # <<< FORK ANCHOR >>>
     has_truncation = any(params.get(k) is not None for k in _TRUNCATION_PARAMS)
     if has_truncation and isinstance(text, str):
         # A rewind replays what the transcript shows: re-expand a skill invocation or
