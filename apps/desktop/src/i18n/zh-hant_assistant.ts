@@ -49,7 +49,6 @@ export const zhHantAssistant = {
       refresh: '重新整理',
       moreActions: '更多動作',
       branchNewChat: '在新聊天中分支',
-      copyMessage: '複製訊息',
       react: '回應',
       dismissError: '關閉錯誤',
       errorGenericProvider: 'AI 服務',

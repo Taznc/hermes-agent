@@ -24,5 +24,9 @@ from . import (
 from . import canonical
 from .base import JsonValue, Params, Payload, Result, WireEnum
 from .registry import CANONICAL_METHODS, CANONICAL_NAMESPACES, EVENTS, METHODS, SERVER_REQUESTS
+# >>> FORK ANCHOR: fork-surface-context <<<
+from hermes_fork.client_surfaces import widen_submit_contracts as _fork_widen_submit
+_fork_widen_submit(METHODS, CANONICAL_METHODS)
+# <<< FORK ANCHOR >>>
 
 __all__ = ["CANONICAL_METHODS", "CANONICAL_NAMESPACES", "EVENTS", "METHODS", "SERVER_REQUESTS", "JsonValue", "Params", "Payload", "Result", "WireEnum"]

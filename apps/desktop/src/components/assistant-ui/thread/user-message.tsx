@@ -22,6 +22,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
 import { useI18n } from '@/i18n'
+import { forkThreadCopy } from '@/i18n/fork/overlay' // FORK ANCHOR: i18n-fork-overlay
 import { writeClipboardText } from '@/lib/clipboard'
 import { triggerHaptic } from '@/lib/haptics'
 import { StopFilled } from '@/lib/icons'
@@ -706,7 +707,7 @@ export const UserMessage: FC<{
             <ReactionPicker
               // The bubble's right-click opens this picker instead of the app
               // menu, so Copy message rides the picker here.
-              copyAction={{ label: copy.copyMessage, onCopy: copyMessage }}
+              copyAction={{ label: forkThreadCopy(copy).copyMessage, onCopy: copyMessage }}
               onOpenChange={setPickerOpen}
               onSelect={pickEmoji}
               open={pickerOpen}

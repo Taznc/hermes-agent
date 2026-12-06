@@ -89,8 +89,11 @@ def mark_fork_contract(*names: str) -> None:
 def upstream_only(table: dict) -> dict:
     """*table* (METHODS / SERVER_REQUESTS / EVENTS) without fork contracts (``gateway-contracts-upstream-only``
     anchor in ``scripts/gen_gateway_contracts.py``): the committed upstream TS/OpenRPC artefacts render the
-    same bytes whether or not ``tui_gateway.server`` (and so this registry) ran first in the interpreter."""
-    return {name: c for name, c in table.items()
+    same bytes whether or not ``tui_gateway.server`` (and so this registry) ran first in the interpreter.
+    Upstream contracts the fork widened in place (X04 ``surface_context`` on ``prompt.submit``) render as
+    upstream's own."""
+    from hermes_fork.client_surfaces import upstream_contracts
+    return {name: c for name, c in upstream_contracts(table).items()
             if not name.startswith(FORK_PREFIX) and name not in _FORK_CONTRACT_NAMES}
 
 

@@ -3621,7 +3621,6 @@ export const ruOverrides = {
       refresh: 'Обновить',
       moreActions: 'Ещё действия',
       branchNewChat: 'Ветка в новый чат',
-      copyMessage: 'Копировать сообщение',
       react: 'Реакция',
       dismissError: 'Скрыть ошибку',
       errorCodes: ruErrorCodes,
