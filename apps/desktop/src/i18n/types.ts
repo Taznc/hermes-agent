@@ -3982,7 +3982,6 @@ export interface Translations extends NoticeTranslations {
       refresh: string
       moreActions: string
       branchNewChat: string
-      copyMessage: string
       react: string
       dismissError: string
       /** A reply paused for an automatic continuation (store/paused-replies.ts). */

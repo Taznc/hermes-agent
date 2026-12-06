@@ -33,6 +33,7 @@ import App from './app'
 import { RootErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
 import { RootTooltipProvider } from './components/ui/tooltip'
+import { registerForkLocaleOverlay } from './i18n/fork/overlay' // >>> FORK ANCHOR: i18n-fork-overlay <<<
 import { ProfileI18nProvider as I18nProvider } from './i18n/profile-provider'
 import { installClipboardShim } from './lib/clipboard'
 import { queryClient } from './lib/query-client'
@@ -44,6 +45,7 @@ import { installBrowserTabTitle } from './store/browser-tab-title'
 import { ThemeProvider } from './themes/context'
 
 installClipboardShim()
+registerForkLocaleOverlay() // FORK ANCHOR: i18n-fork-overlay — fork strings layered over the bundled catalogs
 // Chromium serializes selection copies (Cmd+C, right-click Copy) with the
 // theme's computed colors inlined; without this guard a dark-theme selection
 // pastes as near-white text into light-background targets.

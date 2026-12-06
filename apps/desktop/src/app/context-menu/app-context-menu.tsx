@@ -20,6 +20,7 @@ import { useContributions } from '@/contrib/react/use-contributions'
 import { registry } from '@/contrib/registry'
 import type { Contribution } from '@/contrib/types'
 import { type Translations, useI18n } from '@/i18n'
+import { forkThreadCopy } from '@/i18n/fork/overlay' // FORK ANCHOR: i18n-fork-overlay
 import { copyImageFromUrl } from '@/lib/browser-image-copy'
 import { writeClipboardText } from '@/lib/clipboard'
 import { hostPathLabel, hudForcesNativeLinks, normalizeExternalUrl, openExternalLink } from '@/lib/external-link'
@@ -496,7 +497,7 @@ function domSections(
           <Item
             icon="copy"
             key="message-copy"
-            label={t.assistant.thread.copyMessage}
+            label={forkThreadCopy(t.assistant.thread).copyMessage}
             onSelect={() => void writeClipboardText(target.messageText)}
           />
         ) : null
