@@ -219,7 +219,9 @@ def test_clarify_answers_validated_then_applied(tmp_path, alerts):
         assert switchboard.present_due(owner) == 1
         block = alerts[0]["request"]
         assert block["kind"] == "ask" and block["questions"] == [
-            {"id": "cq", "question": "Which colour?", "choices": ["red", "blue"], "multi_select": False, "allow_other": True}]
+            {"id": "cq", "question": "Which colour?", "choices": ["red", "blue"], "descriptions": [None, None],
+             "recommended": [], "multi_select": False, "allow_other": True}]
+        assert block["context"] is None
         assert switchboard.answer(owner.mailbox, handle, {"answers": {}})["reason"] == "invalid"
         assert switchboard.answer(owner.mailbox, handle, {"answers": {"cq": ["red"]}})["reason"] == "invalid"
         assert switchboard.answer(owner.mailbox, handle, {"answers": {"cq": 5}})["reason"] == "invalid"
@@ -304,3 +306,149 @@ def test_runtime_owner_escalates_gateway_approval_and_hub_answer_reaches_waiter(
         approval.clear_session("sb-source")
         worker.join(5)
         release_agent(agent)
+
+
+# ------------------------------------------------------------------ explained asks (CONTRACT v0.6.0)
+
+TIER_ASK = {"title": "", "questions": [{
+    "qid": "tier", "question": "How should the 10 translation lines be handled?",
+    "choices": [{"label": "B — move to fork-owned files (T2)", "description": "Fork-owned overlay via registerAppLocale",
+                 "icon": "🧩"},
+                {"label": "A — just allow them (T3)", "description": "Budget the 10 lines inline"}],
+    "recommended": 0, "multi_select": False, "allow_other": False}],
+    "context": "The weekly fork-budget check flagged..."}
+
+
+def _ask_box(tmp_path, payload, expires_at=None):
+    box = Mailbox(tmp_path / "private" / "mailbox.db")
+    handle = box.publish(kind="ask", payload=payload, owner_id="o", request_id="r",
+                         recipient=SWITCHBOARD_RECIPIENT, delay_seconds=0, expires_at=expires_at)
+    assert box.claim_presentation(handle, "switchboard", due_at=0)
+    return box, handle
+
+
+def test_ask_block_projects_descriptions_recommended_and_context(tmp_path):
+    box, handle = _ask_box(tmp_path, TIER_ASK)
+    block = switchboard.request_block(box.get(handle))
+    assert block["context"] == "The weekly fork-budget check flagged..."
+    assert block["title"] == "How should the 10 translation lines be handled?"
+    assert block["questions"] == [{
+        "id": "tier", "question": "How should the 10 translation lines be handled?",
+        "choices": ["B — move to fork-owned files (T2)", "A — just allow them (T3)"],
+        "descriptions": ["Fork-owned overlay via registerAppLocale", "Budget the 10 lines inline"],
+        "recommended": [0], "multi_select": False, "allow_other": False}]
+    assert switchboard.open_requests(box)[0]["questions"][0]["recommended"] == [0]
+
+
+def test_recommended_and_descriptions_follow_the_offered_choices(tmp_path):
+    long = "d" * 400
+    payload = {"questions": [
+        # choice 1 has no label and is dropped: recommended 2 must point at the 2nd OFFERED choice
+        {"id": "a", "question": "?", "choices": [{"label": "x", "description": "  "}, {"image": "i.png"},
+                                                 {"label": "y", "description": long}, "z"], "recommended": 2},
+        {"id": "b", "question": "?", "choices": ["p", "q"], "multi_select": True, "recommended": [1, 0, 1, 9, True]},
+        {"id": "c", "question": "?", "choices": ["p"], "recommended": 1},
+        {"id": "d", "question": "?", "choices": ["p"], "recommended": True},
+        {"id": "e", "question": "open?", "recommended": 0}],
+        "context": "  " + "c" * 2000}
+    box, handle = _ask_box(tmp_path, payload)
+    block = switchboard.request_block(box.get(handle))
+    a, b, c, d, e = block["questions"]
+    assert a["choices"] == ["x", "y", "z"] and a["descriptions"] == [None, "d" * 300, None] and a["recommended"] == [1]
+    assert b["recommended"] == [1, 0]
+    assert c["recommended"] == [] and d["recommended"] == []
+    assert e["choices"] == [] and e["descriptions"] == [] and e["recommended"] == []
+    assert block["context"] == "c" * 1500
+
+
+@pytest.mark.parametrize("context", [None, "", "   ", 5, ["x"]])
+def test_missing_or_bad_context_is_null(tmp_path, context):
+    box, handle = _ask_box(tmp_path, {"questions": [{"id": "a", "question": "?"}], "context": context})
+    assert switchboard.request_block(box.get(handle))["context"] is None
+
+
+def test_alert_text_explains_and_marks_the_recommendation(tmp_path):
+    now = time.time()
+    box, handle = _ask_box(tmp_path, TIER_ASK, expires_at=now + 2 * 3600 + 5 * 60)
+    title, body = switchboard._alert_text(switchboard.request_block(box.get(handle)), now=now)
+    assert title == "Question: How should the 10 translation lines be handled?"
+    head, expiry = body.rsplit("\n\n", 1)
+    assert head == ("The weekly fork-budget check flagged...\n\n"
+                    "**How should the 10 translation lines be handled?**\n"
+                    "- ★ Recommended: B — move to fork-owned files (T2) — Fork-owned overlay via registerAppLocale\n"
+                    "- A — just allow them (T3) — Budget the 10 lines inline")
+    assert expiry.startswith("Expires ") and expiry.endswith("(in 2 h 5 min).")
+
+
+def test_alert_text_without_context_or_descriptions(tmp_path):
+    box, handle = _ask_box(tmp_path, {"questions": [{"id": "a", "question": "Pick", "choices": ["x", "y"]},
+                                                    {"id": "b", "question": "Why?"}]})
+    _, body = switchboard._alert_text(switchboard.request_block(box.get(handle)))
+    assert body == "**Pick**\n- x\n- y\n\n**Why?**"
+
+
+def test_expiry_line_hints():
+    now = time.time()
+    assert switchboard._expiry_line((now + 30) * 1000, now).endswith("(in under a minute).")
+    assert switchboard._expiry_line((now + 3600 - 0.4) * 1000, now).endswith("(in 1 h 0 min).")
+    assert switchboard._expiry_line((now + 45 * 60 + 10) * 1000, now).endswith("(in 45 min).")
+    assert switchboard._expiry_line((now - 5) * 1000, now).endswith("(already passed).")
+    assert "-" in switchboard._expiry_line((now + 3 * 86400) * 1000, now)  # another day shows the date
+
+
+def test_object_answer_form_carries_a_note(tmp_path):
+    payload = {"questions": [
+        {"id": "a", "question": "One?", "choices": ["x", "y"]},
+        {"id": "b", "question": "Many?", "choices": ["p", "q"], "multi_select": True, "allow_other": True},
+        {"id": "c", "question": "Skip?", "choices": ["s"]},
+        {"id": "d", "question": "Bare?", "choices": ["t"]}]}
+    box, handle = _ask_box(tmp_path, payload)
+    ok = switchboard.answer(box, handle, {"answers": {
+        "a": {"value": "x", "note": "  only if it stays small  "},
+        "b": {"value": ["p", "typed"]},
+        "c": {"value": None, "note": "you pick, but keep it reversible"},
+        "d": "t"}})
+    assert ok["ok"], ok
+    assert box.get(handle)["response"]["payload"]["answers"] == {
+        "a": {"response": "x", "notes": "only if it stays small"},
+        "b": {"response": ["p", "typed"], "notes": "", "other": "typed"},
+        "c": {"deferred": True, "response": "", "notes": "you pick, but keep it reversible"},
+        "d": {"response": "t", "notes": ""}}
+
+
+@pytest.mark.parametrize("bad", [
+    {"note": "no value"},                      # value is required (null is explicit)
+    {"value": "x", "note": "n", "extra": 1},   # unknown key
+    {"value": "x", "note": 5},                 # note must be text
+    {"value": "x", "note": "n" * 4001},        # note too long
+    {"value": "z", "note": "n"},               # value still validated against the choices
+    {"value": ["x"]},                          # single-select takes one answer
+    {"value": {"value": "x"}},                 # no nesting
+])
+def test_object_answer_form_is_validated_like_bare_values(tmp_path, bad):
+    box, handle = _ask_box(tmp_path, {"questions": [{"id": "a", "question": "?", "choices": ["x", "y"]}]})
+    refused = switchboard.answer(box, handle, {"answers": {"a": bad}})
+    assert refused["ok"] is False and refused["reason"] == "invalid", bad
+    assert box.get(handle)["status"] == "pending"
+
+
+def test_note_reaches_a_clarify_waiter_folded_into_the_text(tmp_path, alerts):
+    from tools import clarify_gateway as clarify
+    pending = clarify.register("cn", "source", "Which colour?", ["red", "blue"])
+    owner = owner_for(tmp_path)
+    try:
+        handle = owner.watch_native_clarify("cn", delay_seconds=0)
+        assert switchboard.present_due(owner) == 1
+        assert switchboard.answer(owner.mailbox, handle, {"answers": {"cn": {"value": "red", "note": "darker"}}})["ok"]
+        assert owner.drain() == 1
+        assert pending.response == "red\n\nNote: darker"
+    finally:
+        clarify.clear_session("source")
+        owner.close()
+
+
+def test_fold_note_shapes():
+    from hermes_fork.human_input_bridge.owner import _fold_note
+    assert _fold_note("x", "") == "x" and _fold_note(None, None) is None
+    assert _fold_note(None, "n") == "n"
+    assert _fold_note(["a"], "n") == ["a", "Note: n"]

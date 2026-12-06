@@ -2,7 +2,9 @@
 
 An ask/clarify/approval bound by any source owner (gateway turn on any platform, TUI sidecar)
 that is still pending ``delay_seconds`` after publication is escalated as exactly ONE
-``needs_you`` alert carrying a public ``request`` block (switchboard-alerts CONTRACT v0.3.0).
+``needs_you`` alert carrying a public ``request`` block (switchboard-alerts CONTRACT v0.4.0;
+v0.6.0 adds ``descriptions``/``recommended`` per question, ``context`` per ask block and the
+``{value, note}`` answer form).
 The hub answers through the plugin's ``{"op":"answer"}``, which lands here: one validated
 mailbox intent, which the original source owner applies and acknowledges (the only settlement).
 
@@ -27,7 +29,10 @@ QUESTION_MAX = 2000
 CHOICE_MAX = 200
 COMMAND_MAX = 4000
 DESCRIPTION_MAX = 2000
+CHOICE_DESCRIPTION_MAX = 300
+CONTEXT_MAX = 1500
 ANSWER_MAX = 16000
+NOTE_MAX = 4000
 OPEN_MAX = 200
 _warned = set()
 
@@ -36,9 +41,25 @@ def _ms(seconds):
     return None if seconds is None else int(seconds * 1000)
 
 
+def _recommended(raw, index_map):
+    """Recommended choice indices remapped onto the offered (filtered) choices: the asker's
+    ``recommended`` is one int (fork-ask) or a list; bools, out-of-range and dropped choices are
+    discarded, duplicates kept once, order preserved."""
+    raw = raw if isinstance(raw, list) else [raw]
+    out = []
+    for i in raw:
+        if isinstance(i, bool) or not isinstance(i, int) or i not in index_map:
+            continue
+        if index_map[i] not in out:
+            out.append(index_map[i])
+    return out
+
+
 def questions(row):
-    """Normalised questions of an ask/clarify row: ``[{id, question, choices, multi_select,
-    allow_other}]``. Used both for the public block and to validate answers, so they never drift."""
+    """Normalised questions of an ask/clarify row: ``[{id, question, choices, descriptions,
+    recommended, multi_select, allow_other}]``. Used both for the public block and to validate
+    answers, so they never drift. ``descriptions`` is parallel to ``choices`` (None when a choice
+    has none); ``recommended`` lists indices into ``choices`` ([] when none)."""
     payload = row["payload"] if isinstance(row.get("payload"), dict) else {}
     raw = payload.get("questions")
     if not isinstance(raw, list):
@@ -50,18 +71,32 @@ def questions(row):
         qid = q.get("qid", q.get("id")) if isinstance(q, dict) else None
         if not isinstance(qid, str) or not qid or len(qid) > 64:
             continue
-        choices = []
-        for c in (q.get("choices") or [])[:MAX_CHOICES]:
+        choices, descriptions, index_map = [], [], {}
+        for i, c in enumerate((q.get("choices") or [])[:MAX_CHOICES]):
             label = c.get("label") if isinstance(c, dict) else c
             if isinstance(label, str) and label.strip():
+                index_map[i] = len(choices)
                 choices.append(label.strip()[:CHOICE_MAX])
+                desc = c.get("description") if isinstance(c, dict) else None
+                desc = desc.strip() if isinstance(desc, str) else ""
+                descriptions.append(desc[:CHOICE_DESCRIPTION_MAX] if desc else None)
         # Hermes clarify always accepts typed text; Ask only when the question says so.
         free = row["kind"] == "clarify" or bool(q.get("allow_other")) or not choices
         out.append({"id": qid,
                     "question": str(q.get("question") or q.get("prompt") or "")[:QUESTION_MAX],
-                    "choices": choices, "multi_select": bool(q.get("multi_select")),
-                    "allow_other": free})
+                    "choices": choices, "descriptions": descriptions,
+                    "recommended": _recommended(q.get("recommended"), index_map),
+                    "multi_select": bool(q.get("multi_select")), "allow_other": free})
     return out
+
+
+def _context(payload):
+    """The asker's plain-language "why I'm asking" (top-level ``context`` on the ask payload),
+    stripped and cut to CONTEXT_MAX; None when absent. The asking turn's prose is NOT read: the
+    owner's agent only syncs ``_session_messages`` after a tool round, so mid-call it can still hold
+    the previous turn and would show a stale paragraph (see README)."""
+    text = payload.get("context")
+    return text.strip()[:CONTEXT_MAX] if isinstance(text, str) and text.strip() else None
 
 
 def request_block(row):
@@ -80,11 +115,33 @@ def request_block(row):
         qs = questions(row)
         title = payload.get("title") or (qs[0]["question"] if qs else "") or "Question"
         block.update(title=str(title).strip().splitlines()[0][:200] if str(title).strip() else "Question",
-                     questions=qs)
+                     questions=qs, context=_context(payload))
     return block
 
 
-def _alert_text(block):
+def _expiry_line(expires_at_ms, now=None):
+    """``Expires 18:57 EST (in 2 h 5 min).`` in local time; the date is shown when not today."""
+    now = time.time() if now is None else now
+    when = expires_at_ms / 1000
+    local, today = time.localtime(when), time.localtime(now)
+    fmt = "%H:%M %Z" if local[:3] == today[:3] else "%Y-%m-%d %H:%M %Z"
+    left = int(when - now)
+    if left <= 0:
+        hint = "already passed"
+    elif left < 60:
+        hint = "in under a minute"
+    else:
+        minutes = (left + 30) // 60  # nearest minute: a 1 h deadline reads "in 1 h 0 min", not "59 min"
+        hint = f"in {minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"in {minutes} min"
+    return f"Expires {time.strftime(fmt, local)} ({hint})."
+
+
+def _choice_line(label, description, recommended):
+    text = f"{label} — {description}" if description else label
+    return f"- ★ Recommended: {text}" if recommended else f"- {text}"
+
+
+def _alert_text(block, now=None):
     if block["kind"] == "approval":
         first = (block["command"].splitlines() or [""])[0]
         title = f"Approval needed: {first}" if first else "Approval needed"
@@ -94,14 +151,17 @@ def _alert_text(block):
         body += "\n\nChoices: " + " / ".join(block["choices"])
     else:
         title = f"Question: {block['title']}"
-        lines = []
+        parts = [block["context"]] if block.get("context") else []
         for q in block["questions"]:
-            lines.append(f"- {q['question']}")
-            if q["choices"]:
-                lines.append("  " + " / ".join(q["choices"]))
-        body = "\n".join(lines)
+            lines = [f"**{q['question']}**"]
+            descriptions = q.get("descriptions") or [None] * len(q["choices"])
+            recommended = set(q.get("recommended") or ())
+            lines += [_choice_line(label, desc, i in recommended)
+                      for i, (label, desc) in enumerate(zip(q["choices"], descriptions))]
+            parts.append("\n".join(lines))
+        body = "\n\n".join(parts)
     if block["expires_at"]:
-        body += f"\n\nExpires {time.strftime('%Y-%m-%d %H:%M %Z', time.localtime(block['expires_at'] / 1000))}."
+        body += "\n\n" + _expiry_line(block["expires_at"], now)
     return title[:200], body
 
 
@@ -210,6 +270,25 @@ class Refused(ValueError):
         self.reason = reason
 
 
+def _value_and_note(qid, value):
+    """``(value, note)`` of one answer: a bare string / list / null (note ``""``), or the object form
+    ``{"value": <string | string[] | null>, "note"?: <string <= NOTE_MAX>}`` (CONTRACT v0.6.0). The
+    value is validated by the caller exactly like a bare answer; a null value with a note is
+    "deferred with a note"."""
+    if not isinstance(value, dict):
+        return value, ""
+    if "value" not in value or not set(value) <= {"value", "note"}:
+        raise Refused("invalid", f"answer to {qid} must be {{\"value\": ..., \"note\"?: \"...\"}}")
+    note = value.get("note")
+    if note is None:
+        note = ""
+    if not isinstance(note, str) or len(note) > NOTE_MAX:
+        raise Refused("invalid", f"note on {qid} must be a string of at most {NOTE_MAX} characters")
+    if isinstance(value["value"], dict):
+        raise Refused("invalid", f"answer to {qid} must be a string, a list or null")
+    return value["value"], note.strip()
+
+
 def _intent(row, response):
     if not isinstance(response, dict):
         raise Refused("invalid", "response must be an object")
@@ -230,8 +309,9 @@ def _intent(row, response):
     out = {}
     for qid, value in answers.items():
         q = qs[qid]
+        value, note = _value_and_note(qid, value)
         if value is None:
-            out[qid] = {"deferred": True, "response": "", "notes": ""}
+            out[qid] = {"deferred": True, "response": "", "notes": note}
             continue
         values = value if isinstance(value, list) else [value]
         if isinstance(value, list) != q["multi_select"]:
@@ -241,7 +321,7 @@ def _intent(row, response):
         other = [v for v in values if v not in q["choices"]]
         if other and (not q["allow_other"] or len(other) > 1):
             raise Refused("invalid", f"answer to {qid} must be one of its choices")
-        answer = {"response": list(values) if isinstance(value, list) else value, "notes": ""}
+        answer = {"response": list(values) if isinstance(value, list) else value, "notes": note}
         if other and q["choices"]:
             answer["other"] = other[0]  # fork-ask's typed-answer form (validate_answer)
         out[qid] = answer

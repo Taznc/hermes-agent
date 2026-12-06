@@ -154,6 +154,21 @@ Only Switchboard-escalated rows are answerable there; expired / settled / unknow
 refused. Nothing in the presenter settles, defaults or auto-approves a request. Cron and Kanban
 workers never wait for a human (approval policy decides), so they raise no requests.
 
+Ask blocks also carry (switchboard-alerts CONTRACT v0.6.0, additive): per question `descriptions`
+(parallel to `choices`, ≤300 chars, null when none) and `recommended` (indices into `choices`,
+`[]` when none; fork-ask's single int becomes a one-item list), and per block `context` (≤1500
+chars, the asker's top-level `context` on the ask payload, else null). The alert body renders the
+context paragraph, each question in bold and one line per choice (`★ Recommended:` marks the
+recommended ones) plus a local-time expiry with a relative hint. An answer may be a bare
+string/list/null or `{"value": ..., "note": "..."}` (note ≤4000); the note becomes the answer's
+`notes`, and `value: null` with a note means "deferred with a note". Clarify waiters have no notes
+field, so for clarify rows the note is folded into the answer text.
+
+`context` is NOT taken from the asking turn's assistant prose: the owner's agent only re-points
+`_session_messages` at the live message list after a tool round finishes, so while an `ask` call
+blocks (the whole time an escalation can happen) it may still hold the previous turn's list and
+would show a stale paragraph. Askers pass `context` explicitly instead.
+
 ## Side-question owner RPC
 
 `propose_side(handle, question_id, question, responder)` returns an opaque id or

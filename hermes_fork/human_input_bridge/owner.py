@@ -13,6 +13,19 @@ import time
 from .mailbox import TERMINAL, binding_digest
 
 
+def _fold_note(value, note):
+    """Clarify waiters take one raw answer and have no notes field, so a remote note (the
+    ``{value, note}`` answer form) is folded into the text instead of being dropped: note-only is
+    the typed answer, a single answer gets ``\\n\\nNote: ...`` appended, a list gets one extra item."""
+    if not isinstance(note, str) or not note:
+        return value
+    if value is None:
+        return note
+    if isinstance(value, list):
+        return [*value, f"Note: {note}"]
+    return f"{value}\n\nNote: {note}" if isinstance(value, str) else value
+
+
 @dataclass
 class _Binding:
     digest: str
@@ -288,6 +301,7 @@ class OwnerBridge:
                                 valid = False
                                 break
                             value = None if answer.get("deferred") else answer.get("response")
+                            value = _fold_note(value, answer.get("notes"))
                             if isinstance(value, list) and all(isinstance(v, str) for v in value):
                                 value = json.dumps(value, ensure_ascii=False)
                             if value is not None and not isinstance(value, str):
