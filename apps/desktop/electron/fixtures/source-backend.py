@@ -28,9 +28,12 @@ def main() -> None:
     ):
         shutil.copytree(repository / name, root / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # >>> FORK ANCHOR: source-fixture-hermes-fork <<< hermes_constants imports hermes_fork (shipped via pyproject)
+    shutil.copytree(repository / "hermes_fork", root / "hermes_fork", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for source in repository.glob("*.py"):
         shutil.copy2(source, root / source.name)
     sys.path.insert(0, str(root))
+    import hermes_fork.hermes_root  # noqa: F401  (fail fast: the staged tree must satisfy hermes_constants' anchor)
     uv = shutil.which("uv")
     assert uv, "real uv must be prepared on PATH"
     sites = [p for p in sys.path if p.endswith("site-packages")]
