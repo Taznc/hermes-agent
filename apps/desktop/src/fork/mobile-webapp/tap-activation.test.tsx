@@ -81,4 +81,44 @@ describe('tap activation (iOS bugs 2, 7, 8)', () => {
     }
   })
 
+  it("submits the composer's Stop from the tap and clears a stale composition first", () => {
+    document.body.innerHTML = `
+      <form data-slot="composer-root">
+        <div data-slot="composer-rich-input" contenteditable="true"></div>
+        <button type="submit" aria-label="Stop"><span id="icon"></span></button>
+      </form>`
+    const form = document.querySelector('form')!
+    const editor = document.querySelector('[data-slot="composer-rich-input"]')!
+    const order: string[] = []
+    editor.addEventListener('compositionend', () => order.push('compositionend'))
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      order.push('submit')
+    })
+    uninstall = installTapActivation(document)
+
+    const end = tap(document.getElementById('icon')!)
+
+    expect(order).toEqual(['compositionend', 'submit'])
+    expect(end.defaultPrevented).toBe(true)
+  })
+
+  it('never ends a composition that still has text, and skips a disabled submit', () => {
+    document.body.innerHTML = `
+      <form data-slot="composer-root">
+        <div data-slot="composer-rich-input" contenteditable="true">にほ</div>
+        <button type="submit" id="send">Send</button>
+        <button type="submit" id="off" disabled>Send</button>
+      </form>`
+    const editor = document.querySelector('[data-slot="composer-rich-input"]')!
+    const compositionEnd = vi.fn()
+    editor.addEventListener('compositionend', compositionEnd)
+    document.querySelector('form')!.addEventListener('submit', event => event.preventDefault())
+    uninstall = installTapActivation(document)
+
+    tap(document.getElementById('send')!)
+
+    expect(compositionEnd).not.toHaveBeenCalled()
+    expect(tapActivationTarget(document.getElementById('off')!)).toBeNull()
+  })
 })

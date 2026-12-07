@@ -18,9 +18,12 @@
  *  never fire twice) and element.click(), which runs Radix's own onClick ->
  *  onSelect path / the form's own submit, inside the gesture. Scrolls, drags
  *  and long presses are not taps and keep native behaviour. */
+import { RICH_INPUT_SLOT } from '@/app/chat/composer/rich-editor'
+
 import { onTap } from './tap'
 
 const MENU_ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+const COMPOSER_SUBMIT = '[data-slot="composer-root"] button[type="submit"]'
 
 /** The element a tap on *target* should activate, or null to leave it native. */
 export function tapActivationTarget(target: Element): HTMLElement | null {
@@ -37,7 +40,22 @@ export function tapActivationTarget(target: Element): HTMLElement | null {
     return usable ? item : null
   }
 
-  return null
+  const submit = target.closest<HTMLButtonElement>(COMPOSER_SUBMIT)
+
+  return submit && !submit.disabled ? submit : null
+}
+
+/** A composition flag left set (iOS dictation / marked text ended by the send
+ *  clearing the editor, with no compositionend) makes the composer's form
+ *  submit return early, which silently swallows Stop (#44135's wedge; the
+ *  upstream self-heal runs on keydown, which a tap never sends). An EMPTY
+ *  editor holds no preedit, so ending the composition there is always safe. */
+function settleStaleComposition(submit: HTMLElement) {
+  const editor = submit.closest('[data-slot="composer-root"]')?.querySelector<HTMLElement>(`[data-slot="${RICH_INPUT_SLOT}"]`)
+
+  if (editor && !(editor.textContent ?? '').trim()) {
+    editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
+  }
 }
 
 export function installTapActivation(doc: Document): () => void {
@@ -49,6 +67,10 @@ export function installTapActivation(doc: Document): () => void {
     }
 
     event.preventDefault()
+
+    if (element.matches(COMPOSER_SUBMIT)) {
+      settleStaleComposition(element)
+    }
 
     element.click()
   })
