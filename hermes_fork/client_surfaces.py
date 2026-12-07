@@ -2,8 +2,9 @@
 whose model-bound note a plugin supplies (``ctx.fork.register_surface_note``, extension point X04).
 
 Upstream's ``gateway/session_surface.py`` admits a closed set of surfaces and renders one note per
-surface onto the turn's user message (never the system prompt, never the persisted row). The
-``fork-client-surfaces`` anchor there widens both with :func:`extend`:
+surface onto the turn's user message (never the system prompt, never the persisted row). The one
+``fork-client-surfaces`` anchor at the end of that module calls :func:`install`, which widens both
+with :func:`extend` and wraps admission with :func:`wrap_admission`:
 
 - the fork's surface names (:data:`FORK_SURFACES`) are always admitted, so admission and a managed
   worker's re-check agree whether or not a plugin is loaded in that process;
@@ -14,10 +15,10 @@ X04 v2 adds ``surface_context``: an optional flat ``{str: str}`` object of clien
 client/hub version, device name, role) sent with a fork surface on ``prompt.submit``. It is validated by
 :func:`admit_context`, committed INSIDE the admission's ``surface_v1`` (so managed worker / finite /
 queued paths carry it unchanged) and handed to one-argument note callables as a copy. Zero-argument
-notes (v1) keep working unchanged. ``fork-surface-context`` anchors: ``gateway/session_surface.py``
-(:func:`wrap_admission`), the two submit key allowlists (``gateway/session_controls.py``,
-``gateway/session_authority.py``), the legacy TUI path (``tui_gateway/methods_prompt.py`` via
-:func:`legacy_context`, ``tui_gateway/session_notifications.py``) and the wire contracts
+notes (v1) keep working unchanged. ``fork-surface-context`` anchors: the two submit key allowlists
+(``gateway/session_controls.py``, ``gateway/session_authority.py``; both admit :data:`CONTEXT_FIELD`),
+the legacy TUI path (``tui_gateway/methods_prompt.py`` via :func:`legacy_context`,
+``tui_gateway/session_notifications.py`` via :data:`CONTEXT_FIELD`) and the wire contracts
 (``tui_gateway/contracts/__init__.py`` via :func:`widen_submit_contracts`; the generator's
 ``gateway-contracts-upstream-only`` anchor renders upstream's models via :func:`upstream_contracts`).
 
@@ -235,8 +236,19 @@ def _renderer(surface: str):
 
 
 def extend(surfaces: frozenset, notes: dict) -> tuple[frozenset, dict]:
-    """Upstream's admitted surfaces and note table, widened with the fork surfaces (anchor call)."""
+    """Upstream's admitted surfaces and note table, widened with the fork surfaces."""
     widened = dict(notes)
     for surface in FORK_SURFACES:
         widened.setdefault(surface, _renderer(surface))
     return frozenset(surfaces) | FORK_SURFACES, widened
+
+
+_ADMISSION = ("submit_surface_fields", "admit_surface", "restore_surface")
+
+
+def install(namespace: dict) -> None:
+    """The ``fork-client-surfaces`` anchor: called with ``gateway/session_surface.py``'s ``globals()``
+    once the module is defined, it rebinds ``SURFACES`` / ``_SURFACE_NOTES`` through :func:`extend` and
+    the three admission functions through :func:`wrap_admission`. Both steps are idempotent."""
+    namespace["SURFACES"], namespace["_SURFACE_NOTES"] = extend(namespace["SURFACES"], namespace["_SURFACE_NOTES"])
+    namespace.update(zip(_ADMISSION, wrap_admission(*(namespace[name] for name in _ADMISSION))))

@@ -963,7 +963,8 @@ def _hud_surface_note(session: dict) -> str:
             return hud_surface_note(direct, _tool_search_scoped_names(agent))
     committed = {"surface": surface, "voice_context": session.get("voice_live_context")}
     # >>> FORK ANCHOR: fork-surface-context <<<
-    committed["surface_context"] = session.get("surface_context") or {}
+    from hermes_fork.client_surfaces import CONTEXT_FIELD
+    committed[CONTEXT_FIELD] = session.get(CONTEXT_FIELD) or {}
     # <<< FORK ANCHOR >>>
     return surface_note(committed, direct)
 
