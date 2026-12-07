@@ -1197,8 +1197,8 @@ def _init_memory(agent, _agent_cfg, skip_memory, platform, memory_manager=None):
             if not is_core_memory_provider(_mem_provider_name):
                 from agent.memory_manager import MemoryManager as _MemoryManager
                 # >>> FORK ANCHOR: memory-external-prefetch-timeout <<<
-                from hermes_fork.memory import external_prefetch_timeout as _fork_prefetch_timeout
-                agent._memory_manager = _MemoryManager(external_prefetch_timeout=_fork_prefetch_timeout(mem_config))
+                from hermes_fork.memory import fork_memory_manager as _fork_memory_manager
+                agent._memory_manager = _fork_memory_manager(_MemoryManager, mem_config)
                 # <<< FORK ANCHOR >>>
                 _mp = resolve_memory_provider(_mem_provider_name, say=agent._emit_startup_warning, agent=agent)
                 if _mp is not None:
