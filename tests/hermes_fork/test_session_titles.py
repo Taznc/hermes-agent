@@ -54,6 +54,16 @@ def test_default_prompt_asks_for_two_to_four_words_subject_first(title_request):
     assert "__" not in prompt  # every placeholder was filled
 
 
+def test_prompt_steers_away_from_broad_product_names(title_request):
+    """Titles led with 'Switchboard ...' and spent the sidebar's few visible words on the app name."""
+    from hermes_fork.session_titles import BROAD_EXAMPLE, PRODUCT_NAMES
+
+    _, prompt = title_request()
+    assert f"broad product or project name ({PRODUCT_NAMES})" in prompt
+    assert f'Too broad: {{"title": "{BROAD_EXAMPLE}"}}' in prompt
+    assert "Switchboard" in PRODUCT_NAMES and "Hermes" in PRODUCT_NAMES
+
+
 @pytest.mark.parametrize(("max_words", "rule"), [(6, "- 2 to 6 words"), (3, "- 2 to 3 words"),
                                                  (2, "- 1 to 2 words"), (1, "- 1 word")])
 def test_configured_max_words_changes_the_rule(title_request, max_words, rule):

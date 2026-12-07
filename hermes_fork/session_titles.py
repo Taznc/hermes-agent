@@ -18,6 +18,9 @@ from hermes_fork.config import title_max_words
 GREETING_EXAMPLE = "Friendly greeting"
 GOOD_EXAMPLES = ("Slash menu skills", "Postgres pool exhaustion", "Docker networking", GREETING_EXAMPLE)
 VAGUE_EXAMPLE = "Code changes"
+#: Broad product/project names that waste a sidebar title's few visible words (the list already says which app).
+PRODUCT_NAMES = "Switchboard, Hermes, Print Lab, Home Lab"
+BROAD_EXAMPLE = "Switchboard inbox recommendations"
 ECHO_REJECT = frozenset(t.lower() for t in GOOD_EXAMPLES if t != GREETING_EXAMPLE) | {VAGUE_EXAMPLE.lower()}
 
 _WORD_SLOT = "__TITLE_WORDS__"
@@ -29,6 +32,8 @@ PROMPT_TEMPLATE = (
     "Rules:\n"
     f"- {_WORD_SLOT}; put the key subject (feature, file, system) first; "
     "no verbs like Add/Fix/Help unless essential.\n"
+    f"- Never lead with or include a broad product or project name ({PRODUCT_NAMES}) when a more "
+    "specific subject exists; name that subject instead (the list already shows which app it is).\n"
     "- Sentence case (capitalize only the first word and proper nouns).\n"
     "- Keep technical terms, filenames, numbers, and error codes exact.\n"
     "- Drop filler words: the, this, my, a, an.\n"
@@ -38,6 +43,7 @@ PROMPT_TEMPLATE = (
     "__LANGUAGE_RULE__\n"
     + _EXAMPLES_SLOT
     + f'Too vague: {{"title": "{VAGUE_EXAMPLE}"}}\n'
+    + f'Too broad: {{"title": "{BROAD_EXAMPLE}"}} (better: {{"title": "Inbox recommendations"}})\n'
     'Too long: {"title": "Investigate and fix the issue where the login button '
     'does not respond on mobile devices"}\n\n'
     'Reply with JSON only: {"title": "..."}'
