@@ -40,6 +40,33 @@ describe('tap activation (iOS bugs 2, 7, 8)', () => {
     expect(tapActivationTarget(screen.queryByText('Folder') ?? document.body)).toBeNull()
   })
 
+  it('opens the file picker inside the tap gesture (Attach > Files)', () => {
+    uninstall = installTapActivation(document)
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+
+    const pickFiles = () => {
+      // The browser bridge's selectPaths: a hidden file input clicked synchronously.
+      const input = document.createElement('input')
+      input.type = 'file'
+      document.body.append(input)
+      input.click()
+    }
+
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger>+</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={pickFiles}>Files</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+
+    tap(screen.getByRole('menuitem', { name: 'Files' }))
+
+    expect(inputClick).toHaveBeenCalledTimes(1)
+    inputClick.mockRestore()
+  })
+
   it('leaves submenu triggers, disabled items and non-menu elements native', () => {
     document.body.innerHTML = `
       <div data-radix-menu-content>
