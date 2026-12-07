@@ -31,7 +31,9 @@ DESCRIPTION = "access to the human-input bridge answer mailbox (could answer a p
 
 # The mailbox's data directory and file. The code package is ``human_input_bridge`` (underscores), so
 # grepping or editing the bridge SOURCE does not match; the hyphenated data directory does.
-_MAILBOX = re.compile(r"human-input-bridge|mailbox\.sqlite3\b", re.IGNORECASE)
+# The lookahead keeps longer hyphenated names that merely start with it (the
+# ``human-input-bridge-runtime`` skill directory, docs) out: reading those is not the answer path.
+_MAILBOX = re.compile(r"human-input-bridge(?![-\w])|mailbox\.sqlite3\b", re.IGNORECASE)
 # The Switchboard plugin's RPC-only ops, through any quoting: {"op":"answer"}, {\"op\":\"requests\"}, op=answer.
 _SWITCHBOARD = re.compile(r"switchboard", re.IGNORECASE)
 _ANSWER_OP = re.compile(

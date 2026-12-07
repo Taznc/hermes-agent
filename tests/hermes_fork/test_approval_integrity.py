@@ -34,6 +34,9 @@ NOT_BRIDGE = [
     "hermes switchboard status set --title build --state running",
     "git log -- plugins/switchboard-alerts",
     "sqlite3 ~/.hermes/state.db .tables",
+    # The skill that documents the bridge shares the prefix; reading it is not the answer path.
+    "cat ~/.hermes/skills/human-input-bridge-runtime/SKILL.md",
+    "grep -rln human-input-bridge-runtime ~/.hermes/skills",
 ]
 
 
