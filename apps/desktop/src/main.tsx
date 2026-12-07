@@ -33,6 +33,7 @@ import App from './app'
 import { RootErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
 import { RootTooltipProvider } from './components/ui/tooltip'
+import { installForkMobileWebapp } from './fork/mobile-webapp' // FORK ANCHOR: mobile-webapp
 import { registerForkLocaleOverlay } from './i18n/fork/overlay' // FORK ANCHOR: i18n-fork-overlay
 import { ProfileI18nProvider as I18nProvider } from './i18n/profile-provider'
 import { installClipboardShim } from './lib/clipboard'
@@ -47,6 +48,7 @@ import { ThemeProvider } from './themes/context'
 installClipboardShim()
 // >>> FORK ANCHOR: i18n-fork-overlay <<< (fork-only strings layered over the bundled catalogs)
 registerForkLocaleOverlay()
+installForkMobileWebapp() // FORK ANCHOR: mobile-webapp (iOS Safari fixes; browser host only)
 // Chromium serializes selection copies (Cmd+C, right-click Copy) with the
 // theme's computed colors inlined; without this guard a dark-theme selection
 // pastes as near-white text into light-background targets.
