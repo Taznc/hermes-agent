@@ -1,7 +1,9 @@
 """Cron ``deliver: switchboard`` (T1): a job's output becomes one Switchboard alert.
 
 Anchored from ``cron/scheduler_delivery.py`` (``cron-switchboard``, top of ``_deliver_result``)
-and ``cron/scheduler_preflight.py`` (``cron-switchboard-preflight``). The token may stand alone
+and ``cron/scheduler_preflight.py`` (``cron-switchboard-preflight``); ``cron/__init__.py``
+(``cron-switchboard-eager``) imports it with the package so the delivery tail stays on one code
+generation. The token may stand alone
 or sit in a comma list (``switchboard,telegram:123``); the other targets are delivered by the
 upstream lanes unchanged. The alert goes into this profile's switchboard-alerts store, which the
 hub polls: title = job name, body = the (redacted) output bounded to the store's 8000 characters,
@@ -16,6 +18,10 @@ import logging
 import os
 import re
 import uuid
+
+# Module level, not lazy: cron/__init__.py (anchor ``cron-switchboard-eager``) loads this module so
+# the delivery tail imports nothing new after a job body (tests/cron/test_completion_tail_imports.py).
+from hermes_fork import switchboard_alerts
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +88,6 @@ def _ledger():
 
 def deliver(job, content, *, for_failure=False):
     """Write the alert once per run (and lane); ``None`` on success, else an error string."""
-    from hermes_fork import switchboard_alerts
     run = str(job.get("execution_id") or job.setdefault("_switchboard_run_key", uuid.uuid4().hex))
     key = f"{job.get('id', '')}:{run}:{'failure' if for_failure else 'result'}"
     try:

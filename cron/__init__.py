@@ -37,6 +37,9 @@ from cron import (
 from gateway import media_policy, media_repair, response_filters
 from gateway.outbound import send  # explicit `deliver: <platform>:<chat>` targets resolve and send here
 from hermes_cli import sqlite_util
+# >>> FORK ANCHOR: cron-switchboard-eager <<<
+from hermes_fork import cron_switchboard  # _deliver_result's prologue: part of the tail above
+# <<< FORK ANCHOR >>>
 
 __all__ = [
     "JOBS_FILE",
