@@ -243,3 +243,83 @@ describe('web-bridge-shim desktop-plugin door', () => {
     await expect(bridge.installDesktopPlugin({ identifier: 'owner/repo' })).resolves.toMatchObject({ ok: false })
   })
 })
+
+// ── '+' Files / drop staging (upstream POST /api/chat/file-upload) ──────────
+interface StagingMembers {
+  getStagedFileDisplayName: (path: string) => string | undefined
+  saveFileBuffer: (data: ArrayBuffer | Uint8Array, filename: string) => Promise<string>
+  selectPaths: (options?: { multiple?: boolean }) => Promise<string[]>
+}
+
+async function loadStaging(): Promise<StagingMembers> {
+  vi.resetModules()
+  await import('./web-bridge-shim')
+
+  return (window as unknown as { hermesDesktop: StagingMembers }).hermesDesktop
+}
+
+describe('web-bridge-shim file staging', () => {
+  const STAGED = '/home/u/.hermes/uploads/web-0123abcd-Quarterly-Report-v2.txt'
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    localStorage.setItem('hermes-web-spike-token', 'tok-1')
+    fetchMock = vi.fn(async (input: URL | string) =>
+      new URL(String(input)).pathname === '/api/chat/file-upload'
+        ? jsonResponse(200, { ok: true, path: STAGED, size: 5 })
+        : jsonResponse(404, {})
+    )
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    localStorage.removeItem('hermes-web-spike-token')
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(window, 'hermesDesktop')
+  })
+
+  function uploadCalls(): [URL, RequestInit][] {
+    return fetchMock.mock.calls
+      .map(([input, init]) => [new URL(String(input)), (init ?? {}) as RequestInit] as [URL, RequestInit])
+      .filter(([url]) => url.pathname.startsWith('/api/chat/file-'))
+  }
+
+  it('saveFileBuffer posts multipart `file` to upstream\'s route and remembers the picked name', async () => {
+    const shim = await loadStaging()
+
+    await expect(shim.saveFileBuffer(new TextEncoder().encode('hello'), 'Quarterly Report v2.txt')).resolves.toBe(STAGED)
+
+    const calls = uploadCalls()
+    expect(calls).toHaveLength(1)
+    const [url, init] = calls[0]
+    expect(url.pathname).toBe('/api/chat/file-upload')
+    expect(init.method).toBe('POST')
+    expect(new Headers(init.headers).get('X-Hermes-Session-Token')).toBe('tok-1')
+    // FormData, not JSON: the browser must set its own multipart boundary.
+    expect(new Headers(init.headers).has('Content-Type')).toBe(false)
+    const part = (init.body as FormData).get('file') as File
+    expect(part.name).toBe('Quarterly Report v2.txt')
+    expect(await part.text()).toBe('hello')
+
+    // The composer (attachToMain) labels the chip, and file.attach's `name`, from this.
+    expect(shim.getStagedFileDisplayName(STAGED)).toBe('Quarterly Report v2.txt')
+  })
+
+  it('selectPaths stages each picked file through the same route', async () => {
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      const picked = new File(['hello'], 'Quarterly Report v2.txt', { type: 'text/plain' })
+      Object.defineProperty(this, 'files', { configurable: true, value: [picked] })
+      this.dispatchEvent(new Event('change'))
+    })
+    const shim = await loadStaging()
+
+    await expect(shim.selectPaths({ multiple: false })).resolves.toEqual([STAGED])
+
+    const [[url, init]] = uploadCalls()
+    expect(url.pathname).toBe('/api/chat/file-upload')
+    const part = (init.body as FormData).get('file') as File
+    expect(part.type).toBe('text/plain')
+    expect(shim.getStagedFileDisplayName(STAGED)).toBe('Quarterly Report v2.txt')
+  })
+})

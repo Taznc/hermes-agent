@@ -177,27 +177,25 @@ function bytesToBase64(bytes: Uint8Array): string {
 // The '+' menu's Files action and OS drag/drop both need a way to turn browser
 // File bytes into a gateway-visible path — Electron's equivalents (native
 // dialog + webUtils.getPathForFile) have no browser counterpart. Stage the
-// bytes through the backend's generic chat file-upload route (mirrors the
-// image-upload route above, but accepts any content and stores under
-// HERMES_HOME/uploads/) and hand back the absolute path; file.attach/
-// image.attach_bytes read it back from there like any other local pick.
+// bytes through upstream's multipart chat file-upload route
+// (hermes_cli/web_routers/uploads.py, stores under HERMES_HOME/uploads/) and
+// hand back the absolute path; file.attach reads it back from there like any
+// other remote pick. Upstream mounts that route only on the gateway Webapp
+// surface (`browser_files`): behind `hermes serve` it answers 404.
 //
-// The staged path's basename is an internal name (timestamp/hash-prefixed —
-// see upload_chat_file in hermes_cli/web_server.py), not the name the user
-// picked or dropped. Remember that original name here, keyed by the staged
-// path, so the composer chip can show it instead of the internal basename
-// (getStagedDisplayName below). Electron never populates this map — it always
-// attaches a real local path and derives the label from that directly.
+// The staged path's basename is an internal name (`web-<hex>-<name>`, see
+// hermes_cli/staged_uploads.py), not the name the user picked or dropped.
+// Remember that original name here, keyed by the staged path, so the composer
+// chip — and file.attach's `name`, which names the agent's copy — use it
+// instead (getStagedFileDisplayName below). Electron never populates this
+// map — it always attaches a real local path and derives the label from it.
 const stagedFileDisplayNames = new Map<string, string>()
 
 async function uploadFileBuffer(bytes: Uint8Array, filename: string, mimeType?: string): Promise<string> {
   const result = await api<{ path?: string }>({
-    path: '/api/chat/file-upload-data-url',
+    path: '/api/chat/file-upload',
     method: 'POST',
-    body: {
-      data_url: `data:${mimeType || 'application/octet-stream'};base64,${bytesToBase64(bytes)}`,
-      filename: filename || 'upload'
-    }
+    upload: { bytes, contentType: mimeType || 'application/octet-stream', filename: filename || 'upload' }
   })
 
   const path = result?.path ?? ''
@@ -1346,10 +1344,10 @@ const shim = {
   // Web build only: the composer chip label should show the name the user
   // picked/dropped, not the staged path's internal timestamp/hash basename.
   // saveFileBuffer/selectPaths record the mapping as they stage each file;
-  // attachContextFilePath (use-composer-actions.ts) reads it back here to
-  // label the chip. Undefined on Electron — real local paths already carry
-  // their true name in the basename, so pathLabel(path) is correct there.
-  getStagedDisplayName: (path: string) => stagedFileDisplayNames.get(path),
+  // attachToMain (use-composer-actions.ts) reads it back here to label the
+  // chip. Undefined on Electron — real local paths already carry their true
+  // name in the basename, so pathLabel(path) is correct there.
+  getStagedFileDisplayName: (path: string) => stagedFileDisplayNames.get(path),
 
   // The server-side clipboard is the HOST's, not the browser user's, so
   // reading it would attach the wrong machine's image. The DOM paste event
