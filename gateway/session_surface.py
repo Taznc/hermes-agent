@@ -128,7 +128,6 @@ def arm_surface_turn(agent, notes=(), voice_turn=False):
     agent._gateway_turn_context_notes = '\n\n'.join(
         note for note in (*notes, surface_turn_note(agent)) if note)
 
-
 # >>> FORK ANCHOR: fork-client-surfaces <<<
 from hermes_fork.client_surfaces import install as _fork_install_surfaces
 _fork_install_surfaces(globals())  # widens SURFACES/_SURFACE_NOTES, wraps submit/admit/restore_surface
