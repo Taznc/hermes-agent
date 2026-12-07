@@ -14,7 +14,6 @@ import type { PluginRestOptions } from '@/api/plugins'
 import { registerPluginLocales } from '@/i18n/plugin-i18n'
 import { $boardSlug, bindApi } from '@/plugins/kanban/api'
 import { KanbanBoardPage } from '@/plugins/kanban/board'
-import { BoardSwitcher } from '@/plugins/kanban/board-switcher'
 import { KANBAN_LOCALES } from '@/plugins/kanban/i18n'
 import { $notifications, clearNotifications } from '@/store/notifications'
 
@@ -173,7 +172,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function mount({ slug = '', switcher = false }: { slug?: string; switcher?: boolean } = {}) {
+/** The page renders its own board switcher inline when no workspace page header hosts it. */
+function mount({ slug = '' }: { slug?: string } = {}) {
   disposeApi = bindApi(
     async <T,>(path: string, opts?: PluginRestOptions) => (await upstreamRest(path, opts)) as T,
     { get: <T,>(key: string, fallback: T) => (key === 'boardSlug' ? (slug as T) : fallback), remove: vi.fn(), set: vi.fn() },
@@ -184,7 +184,6 @@ function mount({ slug = '', switcher = false }: { slug?: string; switcher?: bool
 
   root = render(
     <QueryClientProvider client={client}>
-      {switcher && <BoardSwitcher />}
       <KanbanBoardPage />
     </QueryClientProvider>
   ).container
@@ -340,7 +339,7 @@ describe('focus mode', () => {
 
 describe('All Boards', () => {
   it('appears in the switcher only once the fork backend answers', async () => {
-    mount({ switcher: true })
+    mount()
     await ready()
     await openSwitcher()
 
@@ -348,7 +347,7 @@ describe('All Boards', () => {
   })
 
   it('selecting it serves the merged payload and routes per-task calls to each card\'s own board', async () => {
-    mount({ switcher: true })
+    mount()
     await ready()
     await openSwitcher()
     fireEvent.click(await screen.findByText('All Boards'))
@@ -443,7 +442,7 @@ describe('routeCall (pure)', () => {
 describe('without the fork-kanban backend (404)', () => {
   it('renders upstream\'s board unchanged: no All Boards, no trace, no errors', async () => {
     forkUp = false
-    mount({ switcher: true })
+    mount()
     await screen.findByText('Release notes')
     await waitFor(() => expect(forkRest).toHaveBeenCalled())
     await act(async () => undefined)
