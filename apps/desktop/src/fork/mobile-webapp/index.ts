@@ -9,6 +9,7 @@
 import { isBrowserHostedDesktop } from '@/lib/platform'
 
 import { installComposerTapFocus } from './composer-tap-focus'
+import { installDrawerCloseOnPick } from './drawer-close-on-pick'
 import { installTouchEnterNewline } from './touch-enter'
 
 export function installForkMobileWebapp(doc: Document = document): () => void {
@@ -18,7 +19,8 @@ export function installForkMobileWebapp(doc: Document = document): () => void {
 
   const uninstalls = [
     installComposerTapFocus(doc),
-    installTouchEnterNewline(doc)
+    installTouchEnterNewline(doc),
+    installDrawerCloseOnPick(doc)
   ]
 
   return () => uninstalls.forEach(uninstall => uninstall())
