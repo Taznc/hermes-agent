@@ -6,6 +6,8 @@
  *  mobile-webapp). Native Electron windows never install any of it.
  *
  *  Retire a piece when upstream ships the equivalent; each module names its bug. */
+import './mobile-webapp.css'
+
 import { isBrowserHostedDesktop } from '@/lib/platform'
 
 import { installComposerTapFocus } from './composer-tap-focus'

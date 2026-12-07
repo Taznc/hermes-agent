@@ -6,6 +6,8 @@ import { useOnProfileSwitch } from '@/app/hooks/use-on-profile-switch'
 import { useRouteOverlayActive } from '@/app/hooks/use-route-overlay-active'
 import { PetHeartField } from '@/components/chat/vibe-hearts'
 import { PetBubble } from '@/components/pet/pet-bubble'
+// >>> FORK ANCHOR: mobile-webapp <<< (pet hides under an open phone drawer; spread on the root below)
+import { forkFloatingPetProps } from '@/fork/mobile-webapp/pet'
 import { persistString, storedString } from '@/lib/storage'
 import { $changeEventsAvailable, $petChange } from '@/store/live-sync'
 import {
@@ -466,6 +468,7 @@ export function FloatingPet() {
 
   return (
     <div
+      {...forkFloatingPetProps}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
