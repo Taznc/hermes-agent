@@ -25,7 +25,7 @@ import {
   userMessage
 } from '@/components/assistant-ui/test-utils'
 import { Thread } from '@/components/assistant-ui/thread'
-import { EDIT_CLICK_DELAY_MS, isSelectionClick } from '@/components/assistant-ui/thread/user-message'
+import { EDIT_CLICK_DELAY_MS, isSelectionClick } from '@/fork/transcript-copy/selection-click'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
 import type * as ReactionsStore from '@/store/reactions'
 import { $reactionsEnabled } from '@/store/reactions-enabled'

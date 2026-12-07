@@ -7,6 +7,8 @@
  * image section still appears because the target carries both.
  */
 
+import { forkMessageTarget } from '@/fork/transcript-copy/message-text' // FORK ANCHOR: transcript-copy
+
 import { captureComposerMenuTarget, type ComposerMenuTarget } from './composer-menu'
 
 export interface ContextMenuDomTarget {
@@ -21,8 +23,6 @@ export interface ContextMenuDomTarget {
   linkUrl: string
   /** Source URL of the clicked image, when the click landed on one. */
   imageUrl: string
-  /** Text of the enclosing chat message, when the click landed in one. */
-  messageText: string
   /** True when the click landed on an `<img>` (imageUrl may still be empty
    *  for a broken image; Copy image works through coordinates either way). */
   onImage: boolean
@@ -46,39 +46,11 @@ function editableFrom(element: Element | null): HTMLElement | null {
   return host instanceof HTMLElement && host.isContentEditable ? host : null
 }
 
-/** The chat message the click landed in, if any. Assistant replies expose their
- *  rendered body; user prompts and system rows their root. All are `data-slot`
- *  hooks the transcript already stamps. */
-const MESSAGE_BODY_SELECTOR =
-  '[data-slot="aui_assistant-message-content"], [data-slot="aui_user-message-root"], [data-slot="aui_system-message-root"]'
-
-/** A message root whose rendered text also carries chrome (timestamp, reaction
- *  badge, checkpoint controls) stamps the exact text to copy here, so Copy
- *  message yields the message and never its metadata. */
-const MESSAGE_COPY_TEXT_ATTR = 'data-message-copy-text'
-
-function messageTextFrom(body: Element | null | undefined): string {
-  if (!(body instanceof HTMLElement)) {
-    return ''
-  }
-
-  const stamped = body.getAttribute(MESSAGE_COPY_TEXT_ATTR)
-
-  if (stamped !== null) {
-    return stamped.trim()
-  }
-
-  // `innerText` respects rendered line breaks (so a copied reply keeps its
-  // paragraphs); `textContent` is the fallback where layout is unavailable.
-  return (body.innerText ?? body.textContent ?? '').trim()
-}
-
 export function resolveDomTarget(element: Element | null): ContextMenuDomTarget {
   const anchor = element?.closest('a[href]')
   const dialogContent = element?.closest('[data-slot="dialog-content"]')
   const image = element?.closest('img')
   const linkUrl = anchor?.getAttribute('href')?.trim() ?? ''
-  const messageBody = element?.closest(MESSAGE_BODY_SELECTOR)
   const editable = editableFrom(element)
 
   return {
@@ -88,8 +60,9 @@ export function resolveDomTarget(element: Element | null): ContextMenuDomTarget 
     // A placeholder anchor is not a link the menu can act on.
     linkUrl: linkUrl === '#' ? '' : linkUrl,
     imageUrl: image instanceof HTMLImageElement ? image.currentSrc || image.src : '',
-    messageText: messageTextFrom(messageBody),
     onImage: Boolean(image),
+    // >>> FORK ANCHOR: transcript-copy <<< (messageText: the whole chat message, for Copy message)
+    ...forkMessageTarget(element),
     selectionText: window.getSelection()?.toString().trim() ?? ''
   }
 }

@@ -19,8 +19,8 @@ import {
 import { useContributions } from '@/contrib/react/use-contributions'
 import { registry } from '@/contrib/registry'
 import type { Contribution } from '@/contrib/types'
+import { forkMessageCopy } from '@/fork/transcript-copy/menu-copy' // FORK ANCHOR: transcript-copy
 import { type Translations, useI18n } from '@/i18n'
-import { forkThreadCopy } from '@/i18n/fork/overlay' // FORK ANCHOR: i18n-fork-overlay
 import { copyImageFromUrl } from '@/lib/browser-image-copy'
 import { writeClipboardText } from '@/lib/clipboard'
 import { hostPathLabel, hudForcesNativeLinks, normalizeExternalUrl, openExternalLink } from '@/lib/external-link'
@@ -479,31 +479,19 @@ function domSections(
         shortcut={EDIT_SHORTCUTS.selectAll}
       />
     ])
-  } else if (target.selectionText || target.messageText) {
-    // Selection first (what you highlighted is what you meant), then the whole
-    // message as the no-selection fallback — right-click a reply, Copy message,
-    // done, without dragging across a long answer.
-    sections.push(
-      [
-        target.selectionText ? (
-          <Item
-            icon="copy"
-            key="selection-copy"
-            label={t.common.copy}
-            onSelect={() => void writeClipboardText(target.selectionText)}
-          />
-        ) : null,
-        target.messageText ? (
-          <Item
-            icon="copy"
-            key="message-copy"
-            label={forkThreadCopy(t.assistant.thread).copyMessage}
-            onSelect={() => void writeClipboardText(target.messageText)}
-          />
-        ) : null
-      ].filter(Boolean)
-    )
+  } else if (target.selectionText) {
+    sections.push([
+      <Item
+        icon="copy"
+        key="selection-copy"
+        label={t.common.copy}
+        onSelect={() => void writeClipboardText(target.selectionText)}
+      />
+    ])
   }
+
+  // >>> FORK ANCHOR: transcript-copy <<< (Copy message: the whole chat message)
+  forkMessageCopy(sections, target, t, Item)
 
   return sections
 }

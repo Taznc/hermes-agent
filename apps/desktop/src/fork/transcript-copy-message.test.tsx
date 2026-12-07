@@ -51,6 +51,11 @@ afterEach(() => {
 })
 
 describe('resolveDomTarget: chat message text', () => {
+  // `messageText` is the fork's field (src/fork/transcript-copy/message-text.ts),
+  // spread into upstream's target, so upstream's type does not declare it.
+  const messageTarget = (element: Element | null) =>
+    resolveDomTarget(element) as ReturnType<typeof resolveDomTarget> & { messageText?: string }
+
   it('resolves the enclosing chat message so the menu can copy it whole', () => {
     const host = attach(
       '<div data-slot="aui_assistant-message-content"><p>first line</p><p>second line</p></div>' +
@@ -58,9 +63,9 @@ describe('resolveDomTarget: chat message text', () => {
         '<p>loose text outside any message</p>'
     )
 
-    const inAssistant = resolveDomTarget(host.querySelector('[data-slot="aui_assistant-message-content"] p'))
-    const inUser = resolveDomTarget(host.querySelector('[data-slot="aui_user-message-root"] span'))
-    const outside = resolveDomTarget(host.querySelector('div + div + p'))
+    const inAssistant = messageTarget(host.querySelector('[data-slot="aui_assistant-message-content"] p'))
+    const inUser = messageTarget(host.querySelector('[data-slot="aui_user-message-root"] span'))
+    const outside = messageTarget(host.querySelector('div + div + p'))
 
     // The whole message, from a click on one line inside it.
     expect(inAssistant.messageText).toContain('first line')
@@ -76,7 +81,7 @@ describe('resolveDomTarget: chat message text', () => {
         '<span>just the prompt</span><span>🎉</span><time>9:41 AM</time></div>'
     )
 
-    expect(resolveDomTarget(host.querySelector('span')).messageText).toBe('just the prompt')
+    expect(messageTarget(host.querySelector('span')).messageText).toBe('just the prompt')
   })
 })
 

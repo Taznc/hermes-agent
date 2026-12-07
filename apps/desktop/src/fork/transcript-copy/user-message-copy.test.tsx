@@ -1,3 +1,5 @@
+// Fork (D5): Copy message on a user prompt (moved from
+// components/assistant-ui/thread/, so it runs with fork UI on).
 import { AssistantRuntimeProvider, type ThreadMessage, useExternalStoreRuntime } from '@assistant-ui/react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -5,11 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppContextMenu } from '@/app/context-menu/app-context-menu'
 import { $contextMenu } from '@/app/context-menu/store'
+import { assistantMessage, stubThreadEnvironment, userMessage } from '@/components/assistant-ui/test-utils'
+import { Thread } from '@/components/assistant-ui/thread'
 import { $reactionsEnabled } from '@/store/reactions-enabled'
-
-import { assistantMessage, stubThreadEnvironment, userMessage } from '../test-utils'
-
-import { Thread } from '.'
 
 stubThreadEnvironment()
 
