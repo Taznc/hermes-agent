@@ -36,6 +36,10 @@ the body of a script file, D-Bus clients, and ``kill`` of a unit's PID.
 
 Anchors (``lifecycle-consent``): ``tools.approval.check_all_command_guards`` (runtime) and
 ``hermes_cli.approvals_test.evaluate_command`` (the dry-run verdict).
+
+The same consent also covers shell access to the human-input bridge's answer mailbox
+(``hermes_fork.approval_integrity``, SB-05): an agent must not be able to answer its own pending
+approval through it, so such a command needs the same one-shot operator approval.
 """
 
 from __future__ import annotations
@@ -218,17 +222,35 @@ _CONSENT = ("requires a one-shot operator approval over a trusted channel (gatew
             "approvals.mode=off cannot bypass it.")
 
 
+_LIFECYCLE = ("Lifecycle actions (stop/restart/reload a service, reboot/shutdown)", "lifecycle", PATTERN_KEY)
+_INTEGRITY_SUBJECT = "Commands that touch the human-input bridge's answer mailbox"
+
+
+def _classify_any(command: str):
+    """``(description, (subject, label, pattern_key))`` for a lifecycle or approval-integrity command, else None."""
+    desc = classify(command)
+    if desc is not None:
+        return desc, _LIFECYCLE
+    from hermes_fork import approval_integrity
+    desc = approval_integrity.classify(command)
+    if desc is not None:
+        return desc, (_INTEGRITY_SUBJECT, "approval integrity", approval_integrity.PATTERN_KEY)
+    return None
+
+
 def dry_run_verdict(command: str):
     """``(verdict, rule, detail)`` for ``hermes approvals test``. Returns None to defer to upstream:
-    the command is not a lifecycle command, or a non-reboot floor rule applies."""
-    desc = classify(command)
-    if desc is None or _floor_owned(command):
+    the command is not a lifecycle/approval-integrity command, or a non-reboot floor rule applies."""
+    hit = _classify_any(command)
+    if hit is None or _floor_owned(command):
         return None
+    desc, (_subject, label, _key) = hit
     from tools import approval_floors
     if (deny := approval_floors._match_user_deny_rule(command)) is not None:
         return ("user-deny", deny, "matches a user-defined approvals.deny rule in config.yaml "
                                    "(blocked even under --yolo / mode=off)")
-    return ("ask-approval", desc, f"service/node lifecycle action: {_CONSENT} Execution is DENIED when no "
+    kind = "service/node lifecycle action" if label == "lifecycle" else "approval-integrity action"
+    return ("ask-approval", desc, f"{kind}: {_CONSENT} Execution is DENIED when no "
                                   "trusted channel is attached (CLI prompt, -q, cron, Kanban worker).")
 
 
@@ -282,11 +304,12 @@ def _tui_transport_problem(session_key: str) -> str | None:
 
 def guard(command: str, env_type: str, has_host_access: bool = False) -> dict | None:
     """Runtime decision for ``check_all_command_guards``. Returns None when *command* is not a
-    lifecycle command, or when an unconditional non-reboot floor owns it. Otherwise returns the
-    final approval dict."""
-    desc = classify(command)
-    if desc is None or _floor_owned(command):
+    lifecycle or approval-integrity command, or when an unconditional non-reboot floor owns it.
+    Otherwise returns the final approval dict."""
+    hit = _classify_any(command)
+    if hit is None or _floor_owned(command):
         return None
+    desc, policy = hit
     from tools import approval as A
     if (deny := A._user_deny_block(command)) is not None:
         return deny
@@ -297,7 +320,7 @@ def guard(command: str, env_type: str, has_host_access: bool = False) -> dict | 
     prepared = consume_prepared_guard(command, env_type, has_host_access)
     if prepared is not None and prepared.get(_MARK) is True:
         return prepared
-    result = _decide(command, desc)
+    result = _decide(command, desc, policy)
     result[_MARK] = True
     return result
 
@@ -305,47 +328,49 @@ def guard(command: str, env_type: str, has_host_access: bool = False) -> dict | 
 _MARK = "lifecycle_consent"
 
 
-def _decide(command: str, desc: str) -> dict:
+def _decide(command: str, desc: str, policy=_LIFECYCLE) -> dict:
     from tools import approval as A
     from tools import approval_context as ctx
+    subject, label, pattern_key = policy
     session_key = ctx.get_current_session_key()
     notify_cb = A._gateway_notify_cb(session_key)
     why = _untrusted_reason(notify_cb, session_key)
     if why is not None:
-        logger.warning("Lifecycle command denied (%s): %s", why, command[:200])
+        logger.warning("%s command denied (%s): %s", label.capitalize(), why, command[:200])
         return A._denied(
-            f"BLOCKED: {desc}. Lifecycle actions (stop/restart/reload a service, reboot/shutdown) "
+            f"BLOCKED: {desc}. {subject} "
             f"{_CONSENT} No trusted channel is available because {why}. Do NOT retry, rephrase or "
             f"work around this. If the action is genuinely needed, ask the operator to run it: {command}",
-            pattern_key=PATTERN_KEY, description=desc, outcome="blocked")
+            pattern_key=pattern_key, description=desc, outcome="blocked")
 
     findings = [desc]
     is_dangerous, _key, other = _det().detect_dangerous_command(command)
     if is_dangerous and other != desc:
         findings.append(other)
-    description = "; ".join(findings) + " [lifecycle: one-shot approval only]"
+    description = "; ".join(findings) + f" [{label}: one-shot approval only]"
     # The per-request nonce key keeps two identical prompts from coalescing, so each run needs its
     # own approval.
-    data = {"command": command, "description": description, "pattern_key": PATTERN_KEY,
-            "pattern_keys": [PATTERN_KEY, f"{PATTERN_KEY}:{uuid.uuid4().hex}"],
+    data = {"command": command, "description": description, "pattern_key": pattern_key,
+            "pattern_keys": [pattern_key, f"{pattern_key}:{uuid.uuid4().hex}"],
             "allow_session": False, "allow_permanent": False}
     from tools.approval_gateway_wait import _await_gateway_decision
     decision = _await_gateway_decision(session_key, notify_cb, data)
     choice = decision.get("choice")
-    common = {"pattern_key": PATTERN_KEY, "description": description}
+    common = {"pattern_key": pattern_key, "description": description}
     if decision.get("notify_failed"):
-        return A._denied("BLOCKED: the lifecycle approval request could not be delivered. Do NOT retry.",
+        return A._denied(f"BLOCKED: the {label} approval request could not be delivered. Do NOT retry.",
                          outcome="notify_failed", **common)
     if decision.get("cancelled"):
-        return A._denied(f"BLOCKED: the lifecycle approval prompt was withdrawn ({decision['cancelled']}). "
+        return A._denied(f"BLOCKED: the {label} approval prompt was withdrawn ({decision['cancelled']}). "
                          "Do NOT retry.", outcome="cancelled", **common)
     if not decision.get("resolved"):
-        return A._denied("BLOCKED: lifecycle approval timed out without operator response. Silence is not "
+        return A._denied(f"BLOCKED: {label} approval timed out without operator response. Silence is not "
                          "consent. Do NOT retry.", outcome="timeout", **common)
     if choice not in ("once", "session", "always"):
         reason = f" Reason: {decision['reason']}" if decision.get("reason") else ""
-        return A._denied(f"BLOCKED: the operator denied this lifecycle action.{reason} Do NOT retry, rephrase "
+        return A._denied(f"BLOCKED: the operator denied this {label} action.{reason} Do NOT retry, rephrase "
                          "or work around it.", outcome="denied", **common)
     if choice != "once":
-        logger.info("Lifecycle approval scope %r clamped to once (nothing persisted): %s", choice, command[:200])
+        logger.info("%s approval scope %r clamped to once (nothing persisted): %s", label.capitalize(), choice,
+                    command[:200])
     return A._user_approved(session_key, description)
