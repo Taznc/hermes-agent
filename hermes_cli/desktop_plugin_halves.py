@@ -321,6 +321,10 @@ def reconcile_desktop_halves_report(hermes_root: Path, app_root: Path) -> dict:
                     seen.add(name)
                 if result is not None:
                     touched.append(str(result))
+        # >>> FORK ANCHOR: fork-desktop-plugin-dirs <<<
+        from hermes_fork.plugin_dirs import reconcile_fork_desktop_halves
+        reconcile_fork_desktop_halves(app_root, seen, touched, refused)
+        # <<< FORK ANCHOR >>>
 
         # Links count too: a marker read through one is an earlier copy of a linked checkout that kept
         # the link. Only the link goes, never the folder it points at.

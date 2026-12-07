@@ -926,6 +926,10 @@ def _discover_all_plugins() -> list:
         (_plugins_dir(), "user", set()),
     ):
         _scan_level(base, source, skip, "", 0, seen)
+    # >>> FORK ANCHOR: fork-plugin-dirs <<<
+    from hermes_fork.plugin_dirs import list_fork_plugin_dirs
+    list_fork_plugin_dirs(_scan_level, seen, _plugins_dir())  # same precedence as discovery: home wins
+    # <<< FORK ANCHOR >>>
     # Entry-point plugins are installed as Python packages, so they have no plugin directory.
     for m in discover_entrypoint_manifests():
         seen.setdefault(m.name, (m.name, m.version, m.description, "entrypoint", m.path, m.name))
