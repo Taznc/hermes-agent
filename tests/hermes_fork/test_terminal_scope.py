@@ -22,7 +22,8 @@ from pathlib import Path
 import pytest
 
 from hermes_fork import terminal_scope as ts
-from tools import process_registry as pr
+from gateway import systemd_scope
+from terminal_backends import process_registry as pr
 
 
 SERVICE_CG = "0::/system.slice/hermes-webdesktop-backend.service\n"
@@ -356,7 +357,7 @@ class TestDegradedIsVisible:
         return [r for r in caplog.records if r.levelno == logging.WARNING and text in r.getMessage()]
 
     def test_renamed_upstream_builder_warns_once(self, placed, monkeypatch, caplog):
-        monkeypatch.delattr(pr, "_systemd_scope_argv")
+        monkeypatch.delattr(systemd_scope, "_systemd_scope_argv")
         with caplog.at_level(logging.DEBUG, logger=ts.__name__):
             assert ts.scope_foreground(["bash"]) == ["bash"]
             assert ts.scope_foreground(["bash"]) == ["bash"]
@@ -379,7 +380,7 @@ class TestDegradedIsVisible:
         assert len(warnings) == 1 and "install failed" in warnings[0].getMessage()
 
     def test_background_failure_warns_once(self, placed, monkeypatch, caplog):
-        monkeypatch.delattr(pr, "_systemd_scope_argv")
+        monkeypatch.delattr(systemd_scope, "_systemd_scope_argv")
         session = types.SimpleNamespace(systemd_unit="", persist_on_release=False)
         with caplog.at_level(logging.DEBUG, logger=ts.__name__):
             assert ts.scope_background(session, ["bash"], "proc_abc") is None
@@ -416,7 +417,7 @@ def test_live_foreground_command_leaves_the_host_cgroup(tmp_path, monkeypatch):
     monkeypatch.delenv(ts.DISABLE_ENV, raising=False)
     monkeypatch.setattr(pr, "_is_supervised_gateway_process", lambda: False)
     monkeypatch.setattr(pr, "_SYSTEMD_SCOPE_AVAILABLE", None)
-    from tools.environments.local import LocalEnvironment
+    from terminal_backends.local import LocalEnvironment
 
     env = LocalEnvironment(cwd=str(tmp_path), timeout=60)
     try:

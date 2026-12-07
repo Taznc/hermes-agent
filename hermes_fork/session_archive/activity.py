@@ -8,6 +8,23 @@ from pathlib import Path
 
 from hermes_constants import get_hermes_home, hermes_home_key
 
+# The producer registries the archive gate observes, read through ``sys.modules`` so a check never
+# imports a producer just to look (an unloaded module holds no live work). Each entry names the
+# attributes read from it. A module key that no longer exists makes ``sys.modules.get`` return None
+# and the matching check silently passes, so ``tests/hermes_fork/test_session_archive_live_modules.py``
+# imports every entry and fails when an upstream move strands one.
+LIVE_WORK_MODULES = {
+    "server": ("tui_gateway.server", ("_sessions", "_sessions_lock")),
+    "requests": ("tui_gateway.server_requests", ("_open", "_lock")),
+    "children": ("agent.subagents.registry", ("_active_subagents", "_active_subagents_lock", "_is_descendant_of")),
+    "async_work": ("agent.subagents.background", ("_records", "_records_lock", "_LIVE_STATES")),
+    "processes": ("terminal_backends.process_registry", ("process_registry",)),
+}
+
+
+def _live_module(role):
+    return sys.modules.get(LIVE_WORK_MODULES[role][0])
+
 
 def owner_home(home=""):
     """Freeze producer profile provenance when work is registered/checkpointed."""
@@ -80,14 +97,14 @@ def owned_work_scope(db, session_id, aliases=()):
     """
     from . import lineage_ids
 
-    srv = sys.modules.get("tui_gateway.server")
+    srv = _live_module("server")
     ids = set(aliases)
     if srv is not None:  # the lineage only selects live TUI records; no TUI server, no read
         with db._read_ctx() as conn:
             ids |= lineage_ids(conn, session_id)
-    children = sys.modules.get("tools.delegate_tool_registry")
-    async_work = sys.modules.get("tools.async_delegation")
-    processes = sys.modules.get("tools.process_registry")
+    children = _live_module("children")
+    async_work = _live_module("async_work")
+    processes = _live_module("processes")
     registry = getattr(processes, "process_registry", None)
     live = []
     if srv is not None:
@@ -128,7 +145,7 @@ def owned_work_scope(db, session_id, aliases=()):
         ):
             if lock is not None:
                 stack.enter_context(lock)
-        requests = sys.modules.get("tui_gateway.server_requests")
+        requests = _live_module("requests")
         if requests is not None:
             stack.enter_context(requests._lock)
         api = sys.modules.get("hermes_fork.session_archive.api")
@@ -162,7 +179,7 @@ class WorkSnapshot:
                 result.append("starting_turn")
             if record.get("queued_prompt"):
                 result.append("queued_prompt")
-            requests = sys.modules.get("tui_gateway.server_requests")
+            requests = _live_module("requests")
             # The canonical request registry is held through commit, including plugin.request.
             pending = requests is not None and any(
                 req.sid == sid for req in requests._open.values()

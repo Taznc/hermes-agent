@@ -10,7 +10,7 @@ already-running agent picks the new tools up at its next turn through the betwee
 
 An unchanged list touches nothing: no re-registration, no schema-cache write, no INFO log.
 Called from the ``mcp-keepalive-tool-refresh`` FORK ANCHOR in
-``tools/mcp_tool_server_run.py::MCPServerRunMixin._wait_for_lifecycle_event``.
+``tools/mcp/connection.py::MCPServerTask._wait_for_lifecycle_event``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import asyncio
 import json
 import logging
 
-logger = logging.getLogger("tools.mcp_tool")
+logger = logging.getLogger("tools.mcp.client")
 
 # Same bound the keepalive probe puts on its own RPCs: a hung list never wedges the check task.
 _LIST_TIMEOUT = 30.0
@@ -42,14 +42,14 @@ def _tool_fingerprint(tools) -> str:
 
 
 async def _check_and_refresh(server) -> None:
-    from tools.mcp_tool_common import _core
+    from tools.mcp.connection import _paginate_full_list
 
     async with server._rpc_lock:
         session = server.session
         if session is None:
             return  # torn down since the keepalive; reconnect discovery re-lists anyway
         listed = await asyncio.wait_for(
-            _core._paginate_full_list(session.list_tools, "tools", server.name), timeout=_LIST_TIMEOUT)
+            _paginate_full_list(session.list_tools, "tools", server.name), timeout=_LIST_TIMEOUT)
     if _tool_fingerprint(listed) == _tool_fingerprint(server._tools):
         return
     logger.debug("MCP server '%s': tools/list changed since the last listing; refreshing tools", server.name)

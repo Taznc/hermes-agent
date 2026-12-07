@@ -77,7 +77,7 @@ def test_interrupt_cancels_a_blocked_request(server, wire, live_turn):
 
 @pytest.mark.parametrize("configured,expected", [(0, None), (-1, None), (42, 42.0)])
 def test_default_timeout_is_agent_clarify_timeout(server, live_turn, monkeypatch, configured, expected):
-    from tools import clarify_gateway
+    from approval import clarify_gateway
     from tui_gateway import server_requests
 
     monkeypatch.setattr(clarify_gateway, "get_clarify_timeout", lambda: configured)

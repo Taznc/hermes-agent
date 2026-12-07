@@ -141,9 +141,9 @@ def test_authority_adapter_preserves_stream_identity(tmp_path):
 
 
 def test_approval_adapter_observes_real_denial_without_replacing_hook(tmp_path, monkeypatch):
-    from tools import approval as source
-    from tools import approval_context
-    from tools.approval_gateway_wait import _await_gateway_decision
+    from approval import gate as source
+    from approval import context as approval_context
+    from approval.gateway_wait import _await_gateway_decision
     import agent.terminal_approval_batch  # load optional agent imports before the bounded wait
     monkeypatch.setattr(approval_context, "_fire_approval_hook", lambda *a, **kw: None)
     clock = [100.0]

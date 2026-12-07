@@ -14,9 +14,9 @@ import pytest
 
 from hermes_cli import approvals_test as at
 from hermes_fork import lifecycle_consent as lc
-from tools import approval as A
-from tools import approval_context as ctx
-from tools import approval_gateway_wait as wait_mod
+from approval import gate as A
+from approval import context as ctx
+from approval import gateway_wait as wait_mod
 
 SK = "lifecycle-test"
 RESTART = "systemctl --user restart hermes-gateway"
@@ -132,7 +132,7 @@ def test_other_hardlines_unchanged(env, cmd):
 
 
 def test_user_deny_rule_still_wins(env, monkeypatch):
-    from tools import approval_floors
+    from approval import floors as approval_floors
     monkeypatch.setattr(approval_floors, "_match_user_deny_rule", lambda c: "systemctl *")
     assert _dry(RESTART)["verdict"] == "user-deny"
     assert _guard()["approved"] is False
@@ -205,7 +205,7 @@ def test_yolo_and_mode_off_do_not_bypass(env, monkeypatch):
 
 
 def test_smart_approve_does_not_bypass(env, operator, monkeypatch):
-    import tools.approval_smart as smart
+    import approval.smart as smart
     monkeypatch.setattr(ctx, "_get_approval_config", lambda: {"mode": "smart"})
     monkeypatch.setattr(smart, "_smart_approve", lambda c, d: "approve")
     monkeypatch.setattr(A, "_smart_verdict", lambda *a, **k: "approve")

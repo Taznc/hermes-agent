@@ -13,8 +13,8 @@ import pytest
 from hermes_fork import approval_integrity as ai
 from hermes_fork import lifecycle_consent as lc
 from tests.hermes_fork.test_lifecycle_consent import SK, _dry, _guard, env, operator
-from tools import approval as A
-from tools import approval_context as ctx
+from approval import gate as A
+from approval import context as ctx
 
 FORGE_SQL = "sqlite3 ~/.hermes/human-input-bridge/mailbox.sqlite3 \"update requests set body=json_set(body,'$.status','submitting')\""
 FORGE_CLI = 'hermes chat -q \'/switchboard {"op":"answer","handle":"h","response":{"choice":"once"}}\''

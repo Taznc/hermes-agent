@@ -144,14 +144,14 @@ class _House:
 @pytest.fixture
 def connect(tmp_path, monkeypatch):
     """Start the fixture server in *mode* and connect Hermes to it with a short keepalive."""
-    import tools.mcp_tool as mcp_core
+    import tools.mcp.models as mcp_models
 
     monkeypatch.setenv("NO_PROXY", "*")
-    monkeypatch.setattr(mcp_core, "_MIN_KEEPALIVE_INTERVAL", 0.1)  # floor only; the loop is real
+    monkeypatch.setattr(mcp_models, "_MIN_KEEPALIVE_INTERVAL", 0.1)  # floor only; the loop is real
     houses = []
 
     def _connect(mode: str, *, empty: bool = False) -> _House:
-        from tools.mcp_tool_discovery import register_mcp_servers
+        from tools.mcp.manager import register_mcp_servers
         house = _House(tmp_path, mode)
         houses.append(house)
         register_mcp_servers({_SERVER: {"url": house.url, "keepalive_interval": _KEEPALIVE}})
@@ -162,7 +162,7 @@ def connect(tmp_path, monkeypatch):
         return house
 
     yield _connect
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
     shutdown_mcp_servers()
     for house in houses:
         house.stop()
@@ -228,14 +228,14 @@ def test_unchanged_tool_list_causes_no_registry_churn_or_log_spam(connect, mode,
     assert _wait_for(lambda: _keepalives(house, "tools/list") > listed, timeout=_KEEPALIVE * 2 + 5)
     before = (registry._generation, _registered())
     listed = _keepalives(house, "tools/list")
-    caplog.set_level(logging.DEBUG, logger="tools.mcp_tool")
+    caplog.set_level(logging.DEBUG, logger="tools.mcp.client")
 
     # Several keepalive cycles, each of which re-reads tools/list.
     assert _wait_for(lambda: _keepalives(house, "tools/list") >= listed + 3, timeout=_KEEPALIVE * 4 + 5)
 
     assert (registry._generation, _registered()) == before
     loud = [r.getMessage() for r in caplog.records
-            if r.levelno >= logging.INFO and r.name == "tools.mcp_tool"]
+            if r.levelno >= logging.INFO and r.name == "tools.mcp.client"]
     assert loud == [], loud
 
 
@@ -247,7 +247,7 @@ def test_running_session_sees_new_tool_at_its_next_turn(connect, monkeypatch, to
     slots unchanged, cached prefix intact); with the default deferral the array stays
     byte-identical and the bridge's live catalog already serves the new tools."""
     import model_tools
-    import tools.tool_search as ts
+    import tools.deferral as ts
     from agent.turn_context import _refresh_mcp_tools_between_turns
 
     cfg = ts.ToolSearchConfig.from_raw({"enabled": tool_search})
@@ -280,9 +280,9 @@ def test_running_session_sees_new_tool_at_its_next_turn(connect, monkeypatch, to
 def test_server_without_captured_capabilities_is_still_polled(connect, mode):
     """No capability info is ``_advertises_tools``' legacy fallback: a server whose tools were
     discovered and whose keepalive treats it as tool-capable must be polled too."""
-    import tools.mcp_tool as mcp_core
+    from tools.mcp.models import get_runtime_store
     house = connect(mode)
-    server = next(s for s in mcp_core._servers.values() if s.name == _SERVER)
+    server = next(s for s in get_runtime_store().servers.values() if s.name == _SERVER)
     server.initialize_result = None  # a session that captured no capabilities
     assert _dispatch("link_gmail", {}).get("result") == "linked"
 
@@ -295,10 +295,10 @@ def test_server_without_captured_capabilities_is_still_polled(connect, mode):
 @pytest.mark.parametrize("legacy", [False, True])
 def test_initially_empty_tool_list_grows_after_keepalive(connect, mode, legacy):
     """A completed empty discovery is not evidence that tools/list is unsupported."""
-    import tools.mcp_tool as mcp_core
+    from tools.mcp.models import get_runtime_store
 
     house = connect(f"empty-{mode}", empty=True)
-    server = next(s for s in mcp_core._servers.values() if s.name == _SERVER)
+    server = next(s for s in get_runtime_store().servers.values() if s.name == _SERVER)
     assert server._ready.is_set() and server._ever_connected and not server._tools
     if legacy:
         server.initialize_result = None  # no capability info, as on legacy servers
@@ -320,7 +320,7 @@ def test_initially_empty_tool_list_grows_after_keepalive(connect, mode, legacy):
 ])
 def test_servers_advertising_tools_are_polled(tools_cap, polls):
     from hermes_fork.mcp_keepalive_refresh import _polls_tool_list
-    from tools.mcp_tool import MCPServerTask
+    from tools.mcp.connection import MCPServerTask
 
     server = MCPServerTask("house")
     # No captured capabilities (_advertises_tools' legacy fallback): a bare task stays

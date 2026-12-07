@@ -120,7 +120,7 @@ class OwnerBridge:
 
     @staticmethod
     def _batch_result(req, response):
-        from tools.clarify_batch import settle_batch
+        from approval.clarify_batch import settle_batch
         if response.get("outcome") == "cancelled":
             return settle_batch(req.locked, ended="cancelled")
         answers = response.get("answers")
@@ -196,7 +196,7 @@ class OwnerBridge:
         return self._watch(request_id, kind=kind, payload=payload, current=current, resolve=resolve, **options)
 
     def watch_native_approval(self, session_key, request_id, **options):
-        from tools import approval as source
+        from approval import gate as source
         from agent.redact import redact_sensitive_text
         if not request_id:
             raise ValueError("exact approval queue id required")
@@ -208,7 +208,7 @@ class OwnerBridge:
         return self.watch_approval(session_key, request_id, payload=payload, allowed_choices=["once", "deny"], **options)
 
     def watch_native_clarify(self, request_id, **options):
-        from tools import clarify_gateway as source
+        from approval import clarify_gateway as source
         entry = source.get_pending(request_id)
         if entry is None:
             return None
@@ -239,7 +239,7 @@ class OwnerBridge:
                            receipt=lambda: native_receipt(entry, source), **options)
 
     def watch_approval(self, session_key, request_id, *, payload, allowed_choices, **options):
-        from tools import approval as source
+        from approval import gate as source
         def current():
             return next((r for r in source.list_gateway_approvals(session_key) if r.get("request_id") == request_id), None)
         resolve = lambda response: source.resolve_gateway_approval(session_key, response["choice"], request_id=request_id) == 1

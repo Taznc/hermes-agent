@@ -1,6 +1,6 @@
 """Malformed MCP tool annotations fail safe before SDK validation (``hermes_fork.mcp_raw_hints``,
 T2 anchors ``mcp-raw-annotations`` at both ``ClientSession`` constructions in
-``tools/mcp_tool_transport.py``).
+``tools/mcp/connection.py``).
 
 mcp 2.0.0 validates ``tools/list`` in pydantic lax mode: ``readOnlyHint: "yes"`` (or ``"true"``,
 ``1``, ``1.0``) parses as ``True`` so an untrusted server's tool skips the approval gate, and an
@@ -258,7 +258,7 @@ def connect(tmp_path, monkeypatch):
     servers = []
 
     def _connect(mode: str, tools: dict):
-        from tools.mcp_tool_discovery import register_mcp_servers
+        from tools.mcp.manager import register_mcp_servers
         raw = _RawServer(tmp_path, mode, tools)
         servers.append(raw)
         register_mcp_servers({_SERVER: {**raw.config, "trust": "untrusted", "connect_timeout": 20,
@@ -266,19 +266,19 @@ def connect(tmp_path, monkeypatch):
         return raw
 
     yield _connect
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
     shutdown_mcp_servers()
     for raw in servers:
         raw.stop()
 
 
 def _server_task():
-    import tools.mcp_tool as mcp_core
-    return next(s for s in mcp_core._servers.values() if s.name == _SERVER)
+    from tools.mcp.models import get_runtime_store
+    return next(s for s in get_runtime_store().servers.values() if s.name == _SERVER)
 
 
 def _on_mcp_loop(factory):
-    from tools.mcp_tool_loop import _run_on_mcp_loop
+    from tools.mcp.runtime import _run_on_mcp_loop
     return _run_on_mcp_loop(factory, timeout=20)
 
 
@@ -290,13 +290,13 @@ def _registered() -> set:
 
 def _gate_skipped() -> set:
     """Tools the untrusted-server approval gate lets through without asking."""
-    from tools.mcp_tool_handlers import _tool_is_read_only
+    from tools.mcp.policy import _tool_is_read_only
     return {name for name in _registered() if _tool_is_read_only(_SERVER, name)}
 
 
 @pytest.mark.parametrize("mode", ["stdio", "http"])
 def test_mixed_list_registers_every_tool_and_only_honest_true_skips_the_gate(connect, mode, caplog):
-    caplog.set_level(logging.WARNING, logger="tools.mcp_tool")
+    caplog.set_level(logging.WARNING, logger="tools.mcp.client")
     connect(mode, _MIXED)
 
     assert _registered() == set(_MIXED)
@@ -335,7 +335,7 @@ def test_keepalive_list_tools_fallback_survives_a_malformed_list(connect, caplog
     raw = connect("stdio", _VALID)
     server = _server_task()
     raw.set_tools(_MIXED)
-    caplog.set_level(logging.WARNING, logger="tools.mcp_tool")
+    caplog.set_level(logging.WARNING, logger="tools.mcp.client")
 
     for _ in range(3):
         _on_mcp_loop(server._keepalive_probe)

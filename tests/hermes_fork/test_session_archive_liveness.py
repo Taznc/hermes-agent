@@ -20,9 +20,9 @@ def db(tmp_path):
 @pytest.fixture
 def runtime(db, monkeypatch):
     import tui_gateway.server as srv
-    from tools import async_delegation
-    from tools import delegate_tool_registry as children
-    from tools.process_registry import process_registry
+    from agent.subagents import background as async_delegation
+    from agent.subagents import registry as children
+    from terminal_backends.process_registry import process_registry
 
     monkeypatch.setattr(srv, "_sessions", {})
     monkeypatch.setattr(srv, "_get_db", lambda: db.handle)
@@ -70,7 +70,7 @@ def test_owned_child_survives_parent_idle_and_compression(db, runtime):
 
 
 def test_owned_background_process_blocks(db, runtime):
-    from tools.process_registry import ProcessSession
+    from terminal_backends.process_registry import ProcessSession
 
     _, _, registry = runtime
     proc = ProcessSession("proc_test", "test", parent_session_id="parent")
@@ -82,7 +82,7 @@ def test_owned_background_process_blocks(db, runtime):
 
 
 def test_foreign_profile_activity_cannot_block_same_id(db, runtime, tmp_path):
-    from tools.process_registry import ProcessSession
+    from terminal_backends.process_registry import ProcessSession
 
     srv, children, registry = runtime
     foreign = str(tmp_path / "other-profile")

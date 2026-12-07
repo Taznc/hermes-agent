@@ -10,7 +10,7 @@ from tests.hermes_fork.archive_store import ArchiveStore
 
 
 def test_durable_async_dispatch_blocks_without_live_registry(tmp_path, monkeypatch):
-    from tools import async_delegation as async_work
+    from agent.subagents import background as async_work
 
     monkeypatch.setattr(async_work, "_records", {})
     db = ArchiveStore(tmp_path)
@@ -30,8 +30,8 @@ def test_durable_async_dispatch_blocks_without_live_registry(tmp_path, monkeypat
 
 
 def test_checkpoint_process_blocks_without_live_registry(tmp_path, monkeypatch):
-    from tools import process_registry as processes
-    from tools.process_registry import (
+    from terminal_backends import process_registry as processes
+    from terminal_backends.process_registry import (
         _CHECKPOINT_FIELDS,
         ProcessRegistry,
         ProcessSession,
