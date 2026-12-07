@@ -1,4 +1,6 @@
 import { hermesApi } from '@/api/client'
+// >>> FORK ANCHOR: web-image-read <<< (web shim omits the native reader; read local-first)
+import { readServerImageDataUrl } from '@/fork/server-image-read'
 import type { ComposerAttachment } from '@/store/composer'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $connection } from '@/store/session'
@@ -25,7 +27,7 @@ export async function uploadServerOwnedImage(
 
   const dataUrl = attachment.previewUrl?.includes(';base64,')
     ? attachment.previewUrl
-    : await window.hermesDesktop?.readFileDataUrl(path)
+    : await readServerImageDataUrl(path)
 
   if (!dataUrl) {
     throw new Error(`Could not read ${label}`)
