@@ -21,9 +21,12 @@ type UpdateSessionState = (
 export function releaseStoppedTurnLatch(
   sessionId: string | null | undefined,
   running: unknown,
-  updateSessionState: UpdateSessionState
+  updateSessionState: UpdateSessionState,
+  known?: ReadonlyMap<string, ClientSessionState>
 ): void {
-  if (!sessionId || running !== false) {
+  // Only a window that holds the latch has anything to release. Touching updateSessionState for any
+  // other session would run ensureSessionState and could materialise a state the caller is about to read.
+  if (!sessionId || running !== false || (known && !known.get(sessionId)?.interrupted)) {
     return
   }
 
