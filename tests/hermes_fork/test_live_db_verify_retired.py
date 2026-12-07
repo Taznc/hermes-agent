@@ -1,9 +1,14 @@
-"""A live connection to state.db must not read as corruption (anchor ``live-db-header-check``).
+"""F36 ``live-db-header-check`` is retired: upstream's verifier covers the false alarm.
 
-``verify_sqlite_integrity`` refused its raw header read while this process held a tracked
-connection, then reported that refusal as ``cannot read header``. ``hermes update`` printed
-"state.db is corrupted" for a healthy database, and with a pre-update snapshot on disk it went on
-to restore that snapshot over it. These tests use real SQLite files and real tracked connections.
+The fork shim (``hermes_fork/live_db_verify.py``) made a live connection skip the raw header read
+and forced ``PRAGMA integrity_check``, so ``hermes update`` stopped calling a healthy, in-use
+state.db "corrupted" and restoring a stale snapshot over it. Upstream ``b32b91631ef`` (on ``dev``
+since the 2026-11-28 sync) made ``verify_sqlite_integrity`` tri-state: a refused header read is
+``cannot read header``, SQLite's own probe decides, and with no probe the verdict is ``None``
+(callers must not restore over it, #147938).
+
+These tests pin that contract on the UNMODIFIED upstream verifier, with real SQLite files and real
+tracked connections. If a future sync regresses it, they fail and F36 must come back.
 """
 
 from __future__ import annotations
@@ -47,25 +52,50 @@ def marked_live():
         untrack_connection(path)
 
 
+def test_the_fork_shim_and_its_anchor_are_gone():
+    import importlib.util
+    import inspect
+
+    from persistence.sqlite.admin import _backup
+
+    assert importlib.util.find_spec("hermes_fork.live_db_verify") is None
+    assert "live-db-header-check" not in inspect.getsource(_backup.verify_sqlite_integrity)
+
+
 def test_healthy_db_with_live_connection_is_valid(state_db):
+    """The false-alarm case itself: header read refused, SQLite's integrity check says ok."""
     conn = connect_tracked(state_db)
     try:
         result = verify_sqlite_integrity(state_db)
     finally:
         conn.close()
     assert result["valid"] is True
-    assert result["message"] == "integrity check passed"
+    assert result["message"] == "cannot read header; integrity check passed"  # not "corrupted"
 
 
-def test_live_connection_still_runs_integrity_check_when_pragma_disabled(state_db):
-    """Skipping the header must not leave "header check passed" as an unearned verdict."""
+def test_store_file_without_pragma_flag_still_gets_the_integrity_check(state_db):
+    """``hermes_cli.backup`` hands state.db to its store admin, which always runs the probe."""
     conn = connect_tracked(state_db)
     try:
         result = verify_sqlite_integrity(state_db, run_pragma=False)
     finally:
         conn.close()
     assert result["valid"] is True
-    assert result["message"] == "integrity check passed"
+    assert result["message"] == "cannot read header; integrity check passed"
+
+
+def test_admin_verifier_without_pragma_defers_instead_of_accusing(state_db):
+    """The one residual difference from F36 (which forced the pragma here): upstream returns
+    ``None`` (deferred), never ``False`` (corrupted), so no caller restores over it."""
+    from persistence.sqlite.admin._backup import verify_sqlite_integrity as admin_verify
+
+    conn = connect_tracked(state_db)
+    try:
+        result = admin_verify(state_db, run_pragma=False)
+    finally:
+        conn.close()
+    assert result["valid"] is None
+    assert result["message"] == "cannot read header"
 
 
 def test_zeroed_db_with_live_connection_is_still_invalid(tmp_path, marked_live):
@@ -84,7 +114,7 @@ def test_overwritten_magic_with_live_connection_is_still_invalid(state_db, marke
 
 
 def test_oversized_zeroed_db_with_live_connection_fails_schema_probe(tmp_path, marked_live):
-    """Above ``max_bytes`` the schema probe has to catch what the skipped header check would."""
+    """Above ``max_bytes`` the schema probe has to catch what the refused header read could not."""
     path = tmp_path / "state.db"
     path.write_bytes(b"\0" * 8192)
     result = verify_sqlite_integrity(marked_live(path), max_bytes=1)
@@ -92,7 +122,6 @@ def test_oversized_zeroed_db_with_live_connection_fails_schema_probe(tmp_path, m
 
 
 def test_no_live_connection_keeps_the_header_check(tmp_path):
-    """Offline verdicts are unchanged: bad magic is named as bad magic, not a pragma failure."""
     path = tmp_path / "state.db"
     path.write_bytes(b"NOT A SQLITE DB\0" + b"\0" * 8192)
     result = verify_sqlite_integrity(path)
@@ -101,7 +130,7 @@ def test_no_live_connection_keeps_the_header_check(tmp_path):
 
 
 def test_verifying_with_live_connection_does_not_open_the_file_raw(state_db, monkeypatch):
-    """The refusal exists to protect POSIX locks, so the fix must not bypass it with ``force``."""
+    """The refusal protects POSIX locks; upstream must not bypass it with ``force``."""
     from hermes_cli import sqlite_safe_read
 
     forced = []
@@ -120,8 +149,9 @@ def test_verifying_with_live_connection_does_not_open_the_file_raw(state_db, mon
     assert True not in forced
 
 
-def test_update_guard_does_not_roll_back_healthy_db_with_live_connection(tmp_path, capsys):
-    """The outcome that matters: a stale snapshot must not replace a healthy, in-use database."""
+@pytest.mark.parametrize("snapshot_id", [None, "20260701-000000"])
+def test_update_guard_does_not_roll_back_healthy_db_with_live_connection(tmp_path, capsys, snapshot_id):
+    """The outcome that matters: no "corrupted" alarm and no stale snapshot over a live, healthy DB."""
     home = tmp_path / "home"
     home.mkdir()
     state_db = _make_db(home / "state.db", rows=50)
@@ -131,7 +161,7 @@ def test_update_guard_does_not_roll_back_healthy_db_with_live_connection(tmp_pat
 
     conn = connect_tracked(state_db)
     try:
-        _verify_and_restore_one_state_db(home, label="test home")
+        _verify_and_restore_one_state_db(home, label="test home", snapshot_id=snapshot_id)
         rows = conn.execute("SELECT count(*) FROM sessions").fetchone()[0]
     finally:
         conn.close()
