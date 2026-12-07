@@ -56,7 +56,7 @@ const wrap = (children: React.ReactNode) => (
 )
 
 describe('actual sidebar components retain grouping/filter contracts', () => {
-  it('section status grouping tracks live membership, not background; manual busy-first order and active filtering remain intact', () => {
+  it('section status grouping tracks live membership (background work counts as live since upstream cc9dbb0583f); manual busy-first order and active filtering remain intact', () => {
     raw.set({ root: 'working', tip: 'needs-input', background: 'background' })
 
     const props = {
@@ -81,11 +81,11 @@ describe('actual sidebar components retain grouping/filter contracts', () => {
     const grouped = () =>
       $forkSidebarListRows.get().map(row => (row.kind === 'divider' ? row.key : row.entry.session.id))
 
-    expect(grouped()).toEqual(['status:working', 'tip', 'root', 'status:done', 'background', 'unknown'])
+    expect(grouped()).toEqual(['status:working', 'tip', 'root', 'background', 'status:done', 'unknown'])
     act(() => raw.set({ root: 'stalled', tip: 'working', background: 'background' }))
-    expect(grouped()).toEqual(['status:working', 'tip', 'root', 'status:done', 'background', 'unknown'])
+    expect(grouped()).toEqual(['status:working', 'tip', 'root', 'background', 'status:done', 'unknown'])
     view.rerender(wrap(<SidebarSessionsSection {...props} sessions={sessions.filter(row => row.profile === 'work')} />))
-    expect(grouped()).toEqual(['status:working', 'tip', 'status:done', 'background'])
+    expect(grouped()).toEqual(['status:working', 'tip', 'background'])
     act(() => raw.set({}))
     expect(grouped()).toEqual(['status:done', 'tip', 'background'])
   })

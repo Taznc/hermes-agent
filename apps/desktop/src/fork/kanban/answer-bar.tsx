@@ -20,6 +20,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
+import { Tip } from '@/components/ui/tooltip'
 import { edgeId } from '@/fork/kanban/board-arrows'
 import { $hotEdge, FocusDepthControls } from '@/fork/kanban/board-arrows-layer'
 import type { DependencyGraph } from '@/fork/kanban/deps'
@@ -141,22 +142,23 @@ function LinkRow({ edge, link, onFocus }: { edge: string; link: FocusLink; onFoc
   }
 
   return (
-    <button
-      className="flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[0.6875rem] hover:bg-(--chrome-action-hover) focus-visible:bg-(--chrome-action-hover)"
-      data-link-row={link.key}
-      onBlur={leave}
-      onClick={() => {
-        leave()
-        onFocus(link.key)
-      }}
-      onFocus={() => $hotEdge.set(edge)}
-      onMouseEnter={() => $hotEdge.set(edge)}
-      onMouseLeave={leave}
-      title={k.depRowTip}
-      type="button"
-    >
-      {body}
-    </button>
+    <Tip label={k.depRowTip}>
+      <button
+        className="flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[0.6875rem] hover:bg-(--chrome-action-hover) focus-visible:bg-(--chrome-action-hover)"
+        data-link-row={link.key}
+        onBlur={leave}
+        onClick={() => {
+          leave()
+          onFocus(link.key)
+        }}
+        onFocus={() => $hotEdge.set(edge)}
+        onMouseEnter={() => $hotEdge.set(edge)}
+        onMouseLeave={leave}
+        type="button"
+      >
+        {body}
+      </button>
+    </Tip>
   )
 }
 

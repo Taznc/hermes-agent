@@ -26,6 +26,7 @@ import {
 import { $sessionDotStateById } from '@/store/session-dot-state'
 import { $sessionStates } from '@/store/session-states'
 
+import { forkUiEnabled } from './fork-mode'
 import { $uiRequests } from './ui-bridge/store'
 
 export type ArchiveBlocker = 'running' | 'pending-input' | 'background-work' | 'queued' | 'backend-work'
@@ -290,6 +291,13 @@ export function takeForkArchiveRefusal(id: string): ArchiveBlocker | undefined {
   refusals.delete(id)
 
   return reason
+}
+
+/** Whether the archive anchor consults the guard at all. Off only under upstream's own
+ *  tests (fork-test-seam), where archive must stay synchronous up to the server mutation as
+ *  upstream's archive contract expects; always on in the app. */
+export function forkArchiveGuardActive(): boolean {
+  return forkUiEnabled()
 }
 
 /** Canonical action gate: run before row eviction, pin changes or draft/tab close.

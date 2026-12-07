@@ -574,6 +574,11 @@ def _with_package_inits(paths: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*paths, *(i for i in inits if i not in _SHARED_HUBS)]))
 
 
+# >>> FORK ANCHOR: fork-ci-routing <<<
+try: from hermes_fork.ci_routing import fork_update_owners
+except ModuleNotFoundError: fork_update_owners = tuple  # the detect job's sparse checkout has no hermes_fork/
+_E2E_LANES["e2e_upgrade"] += fork_update_owners()
+# <<< FORK ANCHOR >>>
 for _lane in ("e2e_upgrade", "e2e_desktop_update"):
     _E2E_LANES[_lane] = _with_package_inits(_E2E_LANES[_lane])
 # The upgrade journeys are their own lane; editing one does not start ``e2e``.

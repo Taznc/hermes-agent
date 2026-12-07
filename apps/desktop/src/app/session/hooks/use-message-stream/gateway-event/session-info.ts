@@ -490,7 +490,7 @@ export function handleSessionInfoEvent(ctx: GatewayEventContext): boolean {
     const apply = (explicitSid ? isActiveEvent : !activeSessionIdRef.current) || rebound
     const runningChanged = typeof payload?.running === 'boolean'
     // >>> FORK ANCHOR: stale-interrupt-release <<<
-    releaseStoppedTurnLatch(sessionId, payload?.running, updateSessionState)
+    releaseStoppedTurnLatch(sessionId, payload?.running, updateSessionState, sessionStateByRuntimeIdRef.current)
     // <<< FORK ANCHOR >>>
     const knownState = sessionId ? sessionStateByRuntimeIdRef.current.get(sessionId) : undefined
 
