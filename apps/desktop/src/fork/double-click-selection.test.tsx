@@ -5,6 +5,10 @@
 // made (and, on older messages, toasted "Could not react / message not found").
 // Selection is the primitive a chat transcript owes the user; reacting stays
 // available on the ☺ slot and the right-click picker.
+//
+// Fork behaviour (decision D5), so it lives in src/fork/ and runs with fork UI
+// on: upstream's gesture is restored in use-message-reactions.ts and switched
+// off at the `transcript-document` anchor in thread/assistant-message.tsx.
 import {
   type AppendMessage,
   AssistantRuntimeProvider,
@@ -14,17 +18,19 @@ import {
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  assistantMessage,
+  stubThreadEnvironment,
+  stubThreadViewportSize,
+  userMessage
+} from '@/components/assistant-ui/test-utils'
+import { Thread } from '@/components/assistant-ui/thread'
+import { EDIT_CLICK_DELAY_MS, isSelectionClick } from '@/components/assistant-ui/thread/user-message'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
 import type * as ReactionsStore from '@/store/reactions'
 import { $reactionsEnabled } from '@/store/reactions-enabled'
 import { $localReactions } from '@/store/reactions-local'
 
-import { assistantMessage, stubThreadEnvironment, stubThreadViewportSize, userMessage } from '../test-utils'
-
-import * as messageReactions from './use-message-reactions'
-import { EDIT_CLICK_DELAY_MS, isSelectionClick } from './user-message'
-
-import { Thread } from '.'
 stubThreadEnvironment()
 stubThreadViewportSize()
 
@@ -86,11 +92,6 @@ describe('isSelectionClick', () => {
 })
 
 describe('double-click in the transcript', () => {
-  it('no longer exports a double-click tapback gesture', () => {
-    expect('useTapbackDoubleClick' in messageReactions).toBe(false)
-    expect('isTapbackDoubleClick' in messageReactions).toBe(false)
-  })
-
   it('does not react on an assistant reply, so the browser keeps the word it selected', async () => {
     render(<Harness />)
 

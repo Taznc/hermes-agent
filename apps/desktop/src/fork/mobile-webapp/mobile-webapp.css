@@ -1,0 +1,24 @@
+/* Fork-owned — iOS bug 5: phone layout of the sidebar drawer.
+   Scoped to the browser host on touch layouts (the same query upstream's touch
+   layout uses), so native Desktop and desktop browsers never see these rules. */
+
+@media (hover: none), (pointer: coarse) {
+  /* Keyboard-shortcut chips ("Ctrl N", "Alt N", ...) describe keys a phone does
+     not have. Single <Kbd> glyphs used as prose (the "+" menu's "@" tip) stay. */
+  html[data-hermes-desktop-host='browser'] [data-slot='kbd-group'] {
+    display: none !important;
+  }
+
+  /* The floating pet sits in the lower-left corner by default, which is where
+     the drawer's session list is on a phone: hide it while a drawer is open. */
+  html[data-hermes-desktop-host='browser'] body:has([data-narrow-overlay]) [data-fork-floating-pet] {
+    display: none !important;
+  }
+
+  /* The drawer's tab strip (SESSIONS | BOTS) starts exactly where the 44px
+     titlebar band ends, so the titlebar's sidebar toggle (and its pressed-state
+     fill) sits flush on the SESSIONS tab. Give the strip its own breathing room. */
+  html[data-hermes-desktop-host='browser'] [data-narrow-overlay] > :first-child:not([aria-hidden]) {
+    margin-top: 0.5rem;
+  }
+}

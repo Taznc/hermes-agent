@@ -37,7 +37,7 @@ import { ResponseMessageIds } from '@/components/assistant-ui/thread/response-gr
 import { ResponseLoadingIndicator, TurnActivityIndicator } from '@/components/assistant-ui/thread/status'
 import { threadMessageIndex } from '@/components/assistant-ui/thread/thread-message-index'
 import { MessageTimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
-import { useMessageReactions } from '@/components/assistant-ui/thread/use-message-reactions'
+import { useMessageReactions, useTapbackDoubleClick } from '@/components/assistant-ui/thread/use-message-reactions'
 import { AGENT_MESSAGE_RE } from '@/components/assistant-ui/thread/user-message'
 import { isApprovalActivity, isCurrentTurnMessage } from '@/components/assistant-ui/tool/approval-activity'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
@@ -47,6 +47,7 @@ import { ActionsMenu, renderActionItem } from '@/components/ui/actions-menu'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
+import { forkTapback } from '@/fork/transcript-document' // FORK ANCHOR: transcript-document
 import { useI18n } from '@/i18n'
 import type { Translations } from '@/i18n/types'
 import {
@@ -301,6 +302,11 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
   const [initiallyRunning] = useState(() => messageRuntime.getState().status?.type === 'running')
   const enterRef = useEnterAnimation(initiallyRunning, `assistant-message:${messageId}`)
 
+  // Double-click the reply to heart it (iMessage). Undefined while reactions
+  // are off, so the root carries no listener at all.
+  // >>> FORK ANCHOR: transcript-document <<< (no double-click heart; double-click selects text, D5)
+  const onDoubleClick = forkTapback(useTapbackDoubleClick(messageId, 'assistant'))
+
   return (
     <MessagePrimitive.Root
       className={cn(
@@ -310,6 +316,10 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
       data-approval-activity-only={approval && activityOnly ? '' : undefined}
       data-role="assistant"
       data-slot="aui_assistant-message-root"
+      // Collapsed inter-agent rows never carried the tapback listener; keeping
+      // that exact truth table means gating it on the notice rather than on
+      // whether the hook returned a handler.
+      onDoubleClick={collapsedNotice ? undefined : onDoubleClick}
       ref={enterRef}
     >
       {collapsedNotice ?? (
