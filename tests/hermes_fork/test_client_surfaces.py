@@ -31,6 +31,20 @@ def test_legacy_submit_path_sees_the_widened_set():
     assert "switchboard" in methods_prompt._CLIENT_SURFACES
 
 
+def test_install_is_idempotent_on_the_session_surface_namespace():
+    from gateway import session_surface
+
+    namespace = session_surface.__dict__
+    before = {name: namespace[name] for name in ("SURFACES", "submit_surface_fields", "admit_surface",
+                                                 "restore_surface")}
+    renderer = namespace["_SURFACE_NOTES"]["switchboard"]
+    client_surfaces.install(namespace)  # a re-executed anchor must not double-wrap admission
+    assert {name: namespace[name] for name in before} == before
+    assert namespace["_SURFACE_NOTES"]["switchboard"] is renderer
+    assert session_surface.admit_surface({"surface": "switchboard", "surface_context": {"app": "x"}}) == {
+        "surface_v1": {"surface": "switchboard", "surface_context": {"app": "x"}}}
+
+
 def test_switchboard_surface_is_admitted_and_restorable():
     from gateway.session_surface import admit_surface, restore_surface
 

@@ -76,10 +76,6 @@ def _voice_live_note(committed, valid_tool_names):
 
 
 _SURFACE_NOTES = {'hud': _hud_note, 'voice-live': _voice_live_note}
-# >>> FORK ANCHOR: fork-client-surfaces <<<
-from hermes_fork.client_surfaces import extend as _fork_extend_surfaces  # noqa: E402
-SURFACES, _SURFACE_NOTES = _fork_extend_surfaces(SURFACES, _SURFACE_NOTES)
-# <<< FORK ANCHOR >>>
 
 
 def surface_note(committed, valid_tool_names=None):
@@ -132,8 +128,7 @@ def arm_surface_turn(agent, notes=(), voice_turn=False):
     agent._gateway_turn_context_notes = '\n\n'.join(
         note for note in (*notes, surface_turn_note(agent)) if note)
 
-
-# >>> FORK ANCHOR: fork-surface-context <<<
-from hermes_fork.client_surfaces import wrap_admission as _fork_wrap_admission
-submit_surface_fields, admit_surface, restore_surface = _fork_wrap_admission(submit_surface_fields, admit_surface, restore_surface)
+# >>> FORK ANCHOR: fork-client-surfaces <<<
+from hermes_fork.client_surfaces import install as _fork_install_surfaces
+_fork_install_surfaces(globals())  # widens SURFACES/_SURFACE_NOTES, wraps submit/admit/restore_surface
 # <<< FORK ANCHOR >>>
