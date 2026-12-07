@@ -755,12 +755,13 @@ class SessionAuthority:
     async def _submit(self, actor, request, *, queue_only=False, _kanban_card=None, replaces=None, supersedes=None,
                       api_target=None, hosted=None):
         self._require_admission_open(queue_only=queue_only)
+        # >>> FORK ANCHOR: fork-surface-context <<<
+        from hermes_fork.client_surfaces import CONTEXT_FIELD  # validated by admit_surface
+        # <<< FORK ANCHOR >>>
         if (request.intent != 'queue' or not {'text'} <= set(request.payload) <= {
                 'text', 'attachments', 'finite', 'unattended', 'surface', 'voice_context', 'interrupted',
                 'voice_turn', 'display_kind', 'title_preview', 'turn_author', 'api_text', 'model_override', 'clarify_batch',
-                # >>> FORK ANCHOR: fork-surface-context <<<
-                'surface_context',  # validated by admit_surface (hermes_fork.client_surfaces)
-                # <<< FORK ANCHOR >>>
+                CONTEXT_FIELD,  # fork-surface-context
                 'client'}
                 or not isinstance(request.payload['text'], str)):
             raise AuthorityRefusal('invalid_params')

@@ -900,10 +900,11 @@ class AuthorityConnection:
             raise AuthorityRefusal('permission_denied')
         forbidden = set(params) - {'session_id', 'text', 'submission_id', 'input_id', 'queued', 'attachments', 'finite', 'unattended',
                                    'surface', 'voice_context', 'interrupted', 'voice_turn', 'display_kind', 'title_preview',
-                                   # >>> FORK ANCHOR: fork-surface-context <<<
-                                   'surface_context',  # validated by admit_surface (hermes_fork.client_surfaces)
-                                   # <<< FORK ANCHOR >>>
                                    'turn_author', 'api_text', 'model_override', 'clarify_batch'}
+        # >>> FORK ANCHOR: fork-surface-context <<<
+        from hermes_fork.client_surfaces import CONTEXT_FIELD  # validated by admit_surface
+        forbidden.discard(CONTEXT_FIELD)
+        # <<< FORK ANCHOR >>>
         if forbidden:
             raise AuthorityRefusal('invalid_params')
         request_id = params.get('submission_id') or params.get('input_id')
