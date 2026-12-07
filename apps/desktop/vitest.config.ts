@@ -1,6 +1,8 @@
 import type { TestProjectConfiguration } from 'vitest/config'
 import { defineConfig } from 'vitest/config'
 
+import { withForkTestSeam } from './src/fork/fork-test-seam' // FORK ANCHOR: fork-test-seam
+
 const reactUi: TestProjectConfiguration = {
   extends: './vite.config.ts',
   test: {
@@ -27,6 +29,9 @@ const reactUi: TestProjectConfiguration = {
     hookTimeout: 30_000
   }
 }
+
+// >>> FORK ANCHOR: fork-test-seam <<< (fork UI off under upstream tests, on under src/fork/)
+withForkTestSeam(reactUi)
 
 const electronNative: TestProjectConfiguration = {
   test: {
