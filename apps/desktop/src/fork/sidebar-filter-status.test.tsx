@@ -89,7 +89,9 @@ describe('sidebar consumer subscription seams', () => {
     expect(result.current).toBe(live)
     expect(hasLiveTurn(result.current.ancestor ?? 'idle')).toBe(true)
     act(() => raw.set({ 'off-page': 'background' }))
-    expect(hasLiveTurn(result.current['off-page'] ?? 'idle')).toBe(false)
+    // Background work keeps the running highlight (upstream cc9dbb0583f): still live.
+    expect(hasLiveTurn(result.current['off-page'] ?? 'idle')).toBe(true)
+    expect(hasLiveTurn(result.current.ancestor ?? 'idle')).toBe(false)
     expect(hasLiveTurn(result.current.unknown ?? 'idle')).toBe(false)
     act(() => raw.set({}))
     expect(result.current).toEqual({})

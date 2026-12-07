@@ -12,7 +12,7 @@ import {
 import { defaultNewSessionTarget, prepareDefaultNewSession } from '@/app/session/new-session-route'
 import { revealTreePane } from '@/components/pane-shell/tree/store'
 import { setWorkspaceScope } from '@/components/pane-shell/workspace-scope'
-import { guardForkSessionArchive } from '@/fork/archive-guard'
+import { forkArchiveGuardActive, guardForkSessionArchive } from '@/fork/archive-guard'
 import {
   deleteSession,
   fetchStoredTranscriptAcrossBackends,
@@ -3242,7 +3242,7 @@ export function useSessionActions({
       }
 
       // >>> FORK ANCHOR: active-work-archive-guard <<<
-      if (!(await guardForkSessionArchive(storedSessionId, profile))) {
+      if (forkArchiveGuardActive() && !(await guardForkSessionArchive(storedSessionId, profile))) {
         return
       }
       const wasSelected = selectedStoredSessionIdRef.current === storedSessionId

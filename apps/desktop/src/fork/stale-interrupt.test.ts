@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { handleSessionInfoEvent } from '@/app/session/hooks/use-message-stream/gateway-event/session-info'
 import type { GatewayEventContext } from '@/app/session/hooks/use-message-stream/gateway-event/types'
 import type { ClientSessionState } from '@/app/types'
+import { releaseStoppedTurnLatch } from '@/fork/stale-interrupt'
 import { createClientSessionState } from '@/lib/chat-runtime'
 
 /**
@@ -70,5 +71,16 @@ describe('stale interrupt latch', () => {
 
     expect(map.get('rt1')?.interrupted).toBe(true)
     expect(map.get('rt1')?.busy).toBe(false)
+  })
+
+  it('never touches session state when this window holds no latch (a model pick may be in flight)', () => {
+    const update = vi.fn()
+
+    releaseStoppedTurnLatch('rt1', false, update, new Map())
+    releaseStoppedTurnLatch('rt1', false, update, new Map([['rt1', createClientSessionState()]]))
+    expect(update).not.toHaveBeenCalled()
+
+    releaseStoppedTurnLatch('rt1', false, update, new Map([['rt1', stopped()]]))
+    expect(update).toHaveBeenCalledTimes(1)
   })
 })

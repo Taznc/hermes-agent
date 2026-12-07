@@ -66,7 +66,6 @@ export function ForkPickerCopy() {
         void writeClipboardText(entry.text).catch(() => {})
       }}
       size="icon-sm"
-      title={label}
       variant="ghost"
     >
       <Copy />
