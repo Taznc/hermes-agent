@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { composerEditorForTap, installComposerTapFocus } from './composer-tap-focus'
-import { tap } from './test-touch'
+import { tap } from './test/touch'
 
 function mountComposer(editable = 'true') {
   document.body.innerHTML = `
