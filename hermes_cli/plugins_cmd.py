@@ -918,6 +918,10 @@ def _discover_all_plugins() -> list:
     in ``PluginManager.discover_and_load`` order: bundled, user, then entry points — which never
     displace a directory plugin of the same key (see ``PluginManager._discover_and_load_inner``)."""
     seen: dict = {}
+    # >>> FORK ANCHOR: fork-plugin-dirs <<<
+    from hermes_fork.plugin_dirs import link_fork_plugin_dirs
+    link_fork_plugin_dirs(_plugins_dir())  # checkout plugins get their dev-install link, no hand ln -s
+    # <<< FORK ANCHOR >>>
     # memory/, context_engine/, computer_use/, model-providers/ and config_backends/ load through dedicated
     # paths, not the PluginManager opt-in surface, so listing them as toggleable plugins would mislead.
     from hermes_cli.plugins import discover_entrypoint_manifests, get_bundled_plugins_dir
