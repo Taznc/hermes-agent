@@ -10,6 +10,15 @@ from hermes_fork.human_input_bridge.mailbox import Mailbox
 RECIPIENT = dict(user_id=1, chat_id=2, thread_id=None, bot_id=3)
 
 
+def past_escalation(monkeypatch):
+    """Move the owner's monotonic clock past the 120 s escalation delay: the production owner refuses a
+    remote answer that precedes it (SB-05, tests/hermes_fork/test_human_input_bridge_forged_intent.py)."""
+    import time
+    from hermes_fork.human_input_bridge import owner as owner_mod
+    real = time.monotonic
+    monkeypatch.setattr(owner_mod.time, "monotonic", lambda: real() + 121)
+
+
 def publish(box):
     return box.publish(kind="ask", payload={"questions": [{"id": "q", "question": "Why?"}]},
                        owner_id="owner", request_id="request", recipient=RECIPIENT, delay_seconds=0)
@@ -182,6 +191,7 @@ def test_production_sidecar_clarify_registration_and_locked_answers(tmp_path, mo
         row = owner.mailbox.get(handle)
         assert row["due_at"] - row["created_at"] == 120
         assert source.lock_answer(row["request_id"], "a", "locked") == ["b"]
+        past_escalation(monkeypatch)
         assert owner.mailbox.propose(handle, response={"action": "submit", "payload": {"answers": {"a": {"response": "overwrite"}, "b": {"response": "remote"}}}}, responder=RECIPIENT)
         worker.join(5)
         assert result == [{"answers": {"a": "locked", "b": "remote"}, "outcome": "submitted"}]
@@ -231,6 +241,7 @@ def test_production_authority_clarify_preserves_local_lock(tmp_path, monkeypatch
         row = owner.mailbox.get(handle)
         assert row["due_at"] - row["created_at"] == 120
         assert source.lock_answer(row["request_id"], "a", "locked", session_ok=lambda sid, stream: stream is events) == ["b"]
+        past_escalation(monkeypatch)
         assert owner.mailbox.propose(handle, response={"action": "submit", "payload": {"answers": {"a": {"response": "overwrite"}, "b": {"response": "remote"}}}}, responder=RECIPIENT)
         worker.join(5)
         assert result == [{"answers": {"a": "locked", "b": "remote"}, "outcome": "submitted"}]
@@ -264,6 +275,7 @@ def test_production_approval_notify_keeps_original_waiter(tmp_path, monkeypatch)
         handle = next(iter(owner._bindings))
         row = owner.mailbox.get(handle)
         assert row["due_at"] - row["created_at"] == 120
+        past_escalation(monkeypatch)
         assert owner.mailbox.propose(handle, response={"choice": "deny"}, responder=RECIPIENT)
         worker.join(5)
         assert result[0]["choice"] == "deny"

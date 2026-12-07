@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 import { installTapActivation, tapActivationTarget } from './tap-activation'
-import { tap } from './test-touch'
+import { tap } from './test/touch'
 
 describe('tap activation (iOS bugs 2, 7, 8)', () => {
   let uninstall = () => {}

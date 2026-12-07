@@ -6,11 +6,14 @@ owner epoch after process restart; orphaned handles cannot settle a new request.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import secrets
 import threading
 import time
 
 from .mailbox import TERMINAL, binding_digest
+
+log = logging.getLogger(__name__)
 
 
 def _fold_note(value, note):
@@ -36,9 +39,24 @@ class _Binding:
     awaiting_ack: bool = False
     accepted_at: float | None = None
     receipt: object = None
+    # Owner-held (in-process, monotonic) earliest time a REMOTE answer may be applied: the request's own
+    # escalation time. None = no floor (delay 0, or an owner that does not enforce it). See drain().
+    remote_not_before: float | None = None
+
+
+#: A remote presenter (Telegram card, Switchboard alert) shows a request only once its escalation delay
+#: has passed, so a genuine remote answer can never precede it. The mailbox is a file any process of the
+#: same OS account can write; an intent that arrives earlier did not come from a presenter (an agent's own
+#: tool process writing the mailbox to approve its own command, SB-05). The tolerance absorbs the
+#: wall-clock (mailbox ``due_at``) vs monotonic (owner) skew; it is far below any configured delay.
+REMOTE_ANSWER_TOLERANCE_S = 1.0
 
 
 class OwnerBridge:
+    #: Refuse remote intents that arrive before the request's escalation delay (see REMOTE_ANSWER_TOLERANCE_S).
+    #: The production owner (runtime.RuntimeOwner) turns it on; component tests that answer at once keep it off.
+    enforce_remote_delay = False
+
     def __init__(self, mailbox, recipient):
         self.mailbox = mailbox
         self.recipient = dict(recipient)
@@ -66,12 +84,16 @@ class OwnerBridge:
             snapshot = current()
             if snapshot is None:
                 return None
+            not_before = None
+            if self.enforce_remote_delay and delay_seconds and delay_seconds > 0:
+                not_before = time.monotonic() + delay_seconds - REMOTE_ANSWER_TOLERANCE_S
             handle = self.mailbox.publish(kind=kind, payload=payload, owner_id=self.owner_id,
                                           request_id=request_id, recipient=self.recipient,
                                           expires_at=expires_at, delay_seconds=delay_seconds,
                                           allowed_choices=allowed_choices)
             self._bindings[handle] = _Binding(binding_digest(self.mailbox.get(handle)), snapshot,
-                                              current, resolve, deferred_ack, receipt=receipt)
+                                              current, resolve, deferred_ack, receipt=receipt,
+                                              remote_not_before=not_before)
             return handle
 
     @staticmethod
@@ -277,6 +299,16 @@ class OwnerBridge:
                     self.settle(handle, "cancelled")
                     continue
                 if row["status"] != "submitting":
+                    continue
+                if binding.remote_not_before is not None and time.monotonic() < binding.remote_not_before:
+                    # No presenter has shown this request yet, so no human answered it remotely: refuse the
+                    # intent and withdraw the remote projection. The original waiter (Desktop, CLI, native
+                    # Telegram buttons) is untouched and still answerable there.
+                    log.warning("human-input bridge: refused a %s answer for %s %s that arrived before the request "
+                                "was escalated to any remote surface (possible forged mailbox intent); the remote "
+                                "copy is withdrawn, the original prompt stays open",
+                                str(row.get("surface") or "remote")[:32], row["kind"], row["request_id"])
+                    self.settle(handle, "cancelled")
                     continue
                 binding.awaiting_ack = binding.deferred_ack
                 binding.accepted_at = time.time()

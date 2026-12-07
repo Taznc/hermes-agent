@@ -16,6 +16,9 @@ log = logging.getLogger(__name__)
 
 
 class RuntimeOwner(OwnerBridge):
+    # Production owner: a remote answer is only accepted once its request has been escalated (SB-05).
+    enforce_remote_delay = True
+
     def __init__(self, agent, settings, *, messaging=False):
         # Older callers pass the Telegram recipient as ``telegram`` and no ``presenters``.
         recipient = settings["recipient"] if "recipient" in settings else settings["telegram"]
