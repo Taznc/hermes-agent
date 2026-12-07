@@ -45,7 +45,8 @@ import {
 import { onGatewayEvent } from '@/contrib/events'
 import { registry } from '@/contrib/registry'
 import type { PluginWorkspaceOptions, WorkspaceMode } from '@/contrib/types'
-import { forkHost } from '@/fork/sdk-host' // FORK ANCHOR: host-fork
+// >>> FORK ANCHOR: host-fork <<<
+import { forkHost } from '@/fork/sdk-host'
 import { deleteProfile, getLogs, getStatus, hermesApi, type HermesGateway } from '@/hermes'
 import { traceIdentityChange } from '@/lib/identity-trace'
 import { completeMcpDesktopOAuth } from '@/lib/mcp-dashboard-oauth'
@@ -815,7 +816,8 @@ export const host = {
 
   /** Session-list mutations (pin, reorder, colour) — see `./sessions`. */
   sessions: sessionsHost,
-  fork: forkHost, // FORK ANCHOR: host-fork — fork-only capabilities, see src/fork/sdk-host.ts
+  // >>> FORK ANCHOR: host-fork <<< (fork-only capabilities, see src/fork/sdk-host.ts)
+  fork: forkHost,
 
   /** Typed capabilities bridge — see `./bridge.ts`. `pluginDecisions` is
    *  read-only: plugin toggling stays in the app's Plugins tab. */

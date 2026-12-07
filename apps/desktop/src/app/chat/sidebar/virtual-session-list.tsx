@@ -143,7 +143,8 @@ export const VirtualSessionList: FC<VirtualSessionListProps> = ({
       return (
         <div data-index={virtualItem.index} key={row.key} ref={virtualizer.measureElement} style={itemStyle}>
           <SidebarDateDivider
-            action={forkListDividerAction(row, dividerAction) /* FORK ANCHOR: sidebar-group-action */}
+            // >>> FORK ANCHOR: sidebar-group-action <<<
+            action={forkListDividerAction(row, dividerAction)}
             label={label}
             toggle={
               dividerToggle
