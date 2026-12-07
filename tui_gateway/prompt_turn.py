@@ -818,6 +818,11 @@ def _invoke_agent(
         prelude = onboarding_prelude(agent, st.history)
         if prelude is not None:
             run_kwargs["prelude"] = prelude
+    # >>> FORK ANCHOR: rpc-title-clean-text <<<
+    if "title_user_message" in run_params:  # titles read the typed text, never the per-turn notes
+        from hermes_fork.session_titles import rpc_title_user_message
+        run_kwargs["title_user_message"] = rpc_title_user_message(prompt)
+    # <<< FORK ANCHOR >>>
     _adopt_submit_user_row(session, agent, run_kwargs["persist_user_message"], text)
     # Live-rename hook: auto-titling fires inside the turn prologue.
     _title_key = session.get("session_key") or sid

@@ -44,7 +44,15 @@ per-call config read cannot share one site:
   `session_titles.title_prompt`, which fills the word rule and examples, then
   delegates to `telegram_titles.title_prompt` (the opt-in Telegram refinement).
 
-Tests: `tests/hermes_fork/test_session_titles.py`; upstream's
+- `rpc-title-clean-text` (`tui_gateway/prompt_turn.py::_invoke_agent`): passes
+  `session_titles.rpc_title_user_message(prompt)` as `title_user_message`. The
+  RPC path (Desktop, Switchboard) prepends model-only notes (speech-interrupted,
+  reactions, HUD/voice-live/Switchboard surface) to the run message; without
+  this the titler read that note-prefixed text and titled sessions after the
+  note ("Switchboard rich content"). Upstream shares the bug (HUD note).
+
+Tests: `tests/hermes_fork/test_session_titles.py`,
+`tests/hermes_fork/test_rpc_title_surface_note.py`; upstream's
 `tests/agent/test_title_generator.py` echo-guard test parametrizes on the
 rebound set and so covers the new examples too.
 

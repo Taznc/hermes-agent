@@ -62,6 +62,24 @@ def title_prompt(prompt):
     return telegram_titles.title_prompt(prompt)
 
 
+def rpc_title_user_message(prompt):
+    """What the titler reads on the tui_gateway/RPC turn path (anchor ``rpc-title-clean-text``).
+
+    ``prompt_turn._prepare_turn_input`` prepends per-turn model-only notes (speech-interrupted,
+    reactions, HUD/voice-live/Switchboard surface) to the run message. Without an explicit
+    ``title_user_message`` the titler falls back to that note-prefixed user message, so sessions got
+    titled after the note ("Switchboard rich content"). Return the typed text instead: the string
+    itself, the joined text parts of a multimodal prompt, or "" (skip titling) for anything else —
+    never None, which would fall back to the note-prefixed message.
+    """
+    if isinstance(prompt, str):
+        return prompt
+    if isinstance(prompt, list):
+        return "\n".join(part["text"] for part in prompt if isinstance(part, dict)
+                         and part.get("type") == "text" and isinstance(part.get("text"), str))
+    return ""
+
+
 def _title_config():
     """The profile-scoped ``auxiliary.title_generation`` mapping, or {} (as upstream's language read)."""
     from agent.title_generator import _title_config
