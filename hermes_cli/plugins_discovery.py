@@ -194,10 +194,6 @@ def collect_directory_manifests(user_home: Optional[Path] = None) -> list[Plugin
     logger.debug("Scanning bundled plugins: %s", repo_plugins)
     _scan("bundled (top-level)", repo_plugins, "bundled", set(BUNDLED_OWN_DISCOVERY))
     user_dir = (user_home or get_hermes_home()) / "plugins"
-    # >>> FORK ANCHOR: fork-plugin-dirs <<<
-    from hermes_fork.plugin_dirs import scan_fork_plugin_dirs
-    scan_fork_plugin_dirs(_scan, user_dir)  # before the home's own dir: a home install still wins
-    # <<< FORK ANCHOR >>>
     logger.debug("Scanning user plugins: %s", user_dir)
     _scan("user", user_dir, "user")
     if _origin._env_enabled("HERMES_ENABLE_PROJECT_PLUGINS"):

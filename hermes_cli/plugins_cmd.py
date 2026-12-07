@@ -918,6 +918,10 @@ def _discover_all_plugins() -> list:
     in ``PluginManager.discover_and_load`` order: bundled, user, then entry points — which never
     displace a directory plugin of the same key (see ``PluginManager._discover_and_load_inner``)."""
     seen: dict = {}
+    # >>> FORK ANCHOR: fork-plugin-dirs <<<
+    from hermes_fork.plugin_dirs import link_fork_plugin_dirs
+    link_fork_plugin_dirs(_plugins_dir())  # checkout plugins get their dev-install link, no hand ln -s
+    # <<< FORK ANCHOR >>>
     # memory/, context_engine/, computer_use/, model-providers/ and config_backends/ load through dedicated
     # paths, not the PluginManager opt-in surface, so listing them as toggleable plugins would mislead.
     from hermes_cli.plugins import discover_entrypoint_manifests, get_bundled_plugins_dir
@@ -926,10 +930,6 @@ def _discover_all_plugins() -> list:
         (_plugins_dir(), "user", set()),
     ):
         _scan_level(base, source, skip, "", 0, seen)
-    # >>> FORK ANCHOR: fork-plugin-dirs <<<
-    from hermes_fork.plugin_dirs import list_fork_plugin_dirs
-    list_fork_plugin_dirs(_scan_level, seen, _plugins_dir())  # same precedence as discovery: home wins
-    # <<< FORK ANCHOR >>>
     # Entry-point plugins are installed as Python packages, so they have no plugin directory.
     for m in discover_entrypoint_manifests():
         seen.setdefault(m.name, (m.name, m.version, m.description, "entrypoint", m.path, m.name))

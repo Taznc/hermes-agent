@@ -1,14 +1,13 @@
-"""Extra plugin source directories, so a plugin kept in a checkout needs no symlink per home.
+"""Plugins kept in a checkout reach a home with no hand-made symlink.
 
-Upstream discovers user plugins only in ``<HERMES_HOME>/plugins`` of the active home, and each
-profile is its own home. A plugin developed in a checkout (this fork's
-``hermes-customizations/plugins/<name>``) therefore reached a backend only after someone ran
-``ln -s <checkout>/<name> ~/.hermes/plugins/<name>`` — once per home: the default home, and again in
-``profiles/<p>/plugins`` for every profile whose chats should have it. A Desktop half kept beside it
-(``hermes-customizations/desktop-plugins/<name>``) needed a second manual copy into the app-level
-``desktop-plugins/`` folder the Webapp loader reads. ``hermes plugins enable/install`` activation
-(``hermes_fork/serve_peers.py``) only ever reaches plugins already on disk under a home, so every
-new plugin kept needing that symlink before the web Desktop saw it.
+Upstream discovers user plugins only in ``<HERMES_HOME>/plugins`` of the active home (each profile
+is its own home), and ``hermes plugins list/enable`` resolve names through the same folder. A plugin
+developed in a checkout (this fork's ``hermes-customizations/plugins/<name>``) is installed the way
+upstream documents for in-place development: ``ln -s <checkout>/<name> <home>/plugins/<name>``. Every
+new plugin therefore stayed invisible to every backend, the web Desktop included, until someone ran
+that ``ln -s`` by hand, once per home (``profiles/<p>/plugins`` too), plus a second link or copy of
+its Desktop half into the app-level ``desktop-plugins/`` folder. ``hermes plugins enable/install``
+activation (``hermes_fork/serve_peers.py``, t_d3791089) only reaches plugins already in a home.
 
 Opt-in config (fork-owned key, read from the active home's ``config.yaml`` AND the root home's, so
 one root entry covers every profile)::
@@ -19,29 +18,35 @@ one root entry covers every profile)::
       desktop_plugin_dirs:    # desktop plugins: <dir>/<name>/plugin.js
         - ~/projects/hermes/hermes-customizations/desktop-plugins
 
-* ``fork-plugin-dirs`` FORK ANCHOR (``hermes_cli.plugins_discovery.collect_directory_manifests``):
-  :func:`scan_fork_plugin_dirs` scans each ``plugin_dirs`` entry as source ``user`` BEFORE the
-  home's own ``plugins/`` (later sources win, so a real install or override in the home still wins).
-  Nothing is enabled by this: ``plugins.enabled`` of each home still gates loading.
-* ``fork-desktop-plugin-dirs`` FORK ANCHOR (``hermes_cli.desktop_plugin_halves.
-  reconcile_desktop_halves_report``): :func:`reconcile_fork_desktop_halves` publishes the
-  ``desktop/`` half of each ``plugin_dirs`` package, then each ``desktop_plugin_dirs`` plugin, into
-  the app root with the same copy + marker upstream uses for unified packages, so the existing prune
-  removes them when the source goes. A home's own package and a hand-placed plugin keep precedence.
+``fork-plugin-dirs`` FORK ANCHOR (``hermes_cli.plugins_cmd._discover_all_plugins``, the one scanner
+behind ``hermes plugins list/enable/disable/remove``, the dashboard and the Desktop plugin page):
+:func:`link_fork_plugin_dirs` creates the upstream dev-install link for each configured plugin the
+home does not have yet, so the listing, ``enable`` and every backend's discovery (including the
+gateway's ``reload-plugins`` and the Webapp's desktop-plugins routes, which follow linked folders)
+see it with no other change to upstream code. Nothing is enabled: ``plugins.enabled`` still gates
+loading.
 
-No config, no change: both functions return at once when the keys are absent.
+Rules: an existing entry (a real install, an override, a hand link) is never touched; a name linked
+once is recorded in ``<folder>/.fork-plugin-dirs.json`` and NOT re-linked after the user removes it
+(``hermes plugins remove`` unlinks it), so removal sticks; a link this module made whose target is
+gone (deleted from the checkout, or its dir left the config) is removed. No config, no change.
 """
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
+import os
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Optional
 
 logger = logging.getLogger(__name__)
 
 AGENT_KEY = "plugin_dirs"
 DESKTOP_KEY = "desktop_plugin_dirs"
+STATE_FILE = ".fork-plugin-dirs.json"
+_MANIFESTS = ("plugin.yaml", "plugin.yml", "plugin.json")
 
 
 def _raw_fork_block(config_path: Path) -> dict:
@@ -101,163 +106,109 @@ def configured_dirs(key: str) -> list[Path]:
     return out
 
 
-def scan_fork_plugin_dirs(scan: Callable[..., Any], user_dir: Path) -> None:
-    """Feed each ``fork.plugin_dirs`` entry to discovery's ``_scan`` as user plugins. The home's own
-    ``plugins/`` is skipped (it is scanned next, and wins). Never raises."""
+def _children(directory: Path, entry_files: Iterable[str]) -> list[Path]:
+    """Plugin folders in *directory*: real (non-link) folders holding one of *entry_files*."""
     try:
-        dirs = configured_dirs(AGENT_KEY)
-        try:
-            own = Path(user_dir).resolve()
-        except OSError:
-            own = Path(user_dir)
-        for directory in dirs:
-            if directory == own:
-                continue
-            scan(f"fork plugin dir {directory}", directory, "user")
-    except Exception:
-        logger.warning("fork plugin dirs: discovery of extra plugin dirs failed", exc_info=True)
-
-
-def list_fork_plugin_dirs(scan_level: Callable[..., Any], seen: dict, user_dir: Path) -> None:
-    """``hermes plugins list/enable/disable`` read plugins through their own scanner
-    (``plugins_cmd._discover_all_plugins``), not discovery's. Add the ``fork.plugin_dirs`` plugins
-    to its *seen* map without displacing a key the home already lists (a home install wins, as in
-    :func:`scan_fork_plugin_dirs`). Never raises."""
-    try:
-        try:
-            own = Path(user_dir).resolve()
-        except OSError:
-            own = Path(user_dir)
-        for directory in configured_dirs(AGENT_KEY):
-            if directory == own:
-                continue
-            found: dict = {}
-            scan_level(directory, "user", set(), "", 0, found)
-            for key, row in found.items():
-                seen.setdefault(key, row)
-    except Exception:
-        logger.warning("fork plugin dirs: listing extra plugin dirs failed", exc_info=True)
-
-
-def _child_dirs(directory: Path) -> Iterable[str]:
-    try:
-        return sorted(child.name for child in directory.iterdir()
-                      if child.is_dir() and not child.name.startswith((".", "__")))
+        children = sorted(directory.iterdir())
     except OSError:
         return []
+    out = []
+    for child in children:
+        if child.name.startswith((".", "__")) or child.is_symlink() or not child.is_dir():
+            continue
+        if any((child / name).is_file() for name in entry_files):
+            out.append(child)
+    return out
 
 
-#: ``.hermes-origin.json`` key naming the ``desktop_plugin_dirs`` folder a standalone copy came from.
-#: The renderer reads only ``repo``/``catalogName`` from that file, so this key changes nothing there;
-#: it is how this pass tells its own copies from a plugin the user placed by hand.
-ORIGIN_KEY = "forkDesktopPluginDir"
-
-
-def _read_origin(folder: Path) -> dict:
-    import json
-
-    from hermes_cli.desktop_plugin_halves import INSTALL_ORIGIN
-
+def _load_state(path: Path) -> dict:
     try:
-        data = json.loads((folder / INSTALL_ORIGIN).read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def _same_bytes(a: Path, b: Path) -> bool:
+def _save_state(path: Path, state: dict) -> None:
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
-        return a.read_bytes() == b.read_bytes()
+        tmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
     except OSError:
-        return False
+        logger.debug("fork plugin dirs: cannot write %s", path, exc_info=True)
+        with contextlib.suppress(OSError):
+            tmp.unlink()
 
 
-def _publish_standalone(source: Path, app_root: Path, name: str) -> Optional[Path]:
-    """Copy one ``desktop_plugin_dirs`` plugin to ``<app_root>/<name>/`` as a STANDALONE plugin: no
-    package marker (a marker makes the Desktop treat the folder as an opt-in package half, default
-    off), and an origin record naming *source*. Returns the folder when written, ``None`` when it is
-    current or the folder there is not ours (a hand-placed plugin is never replaced). Raises
-    :class:`OSError` when the tree is refused (a link inside it, or too large)."""
-    from hermes_cli.desktop_plugin_halves import (
-        ROOT_LAYOUT_SKIP, _is_link, check_desktop_tree, publish_desktop_tree, root_layout_ignore)
+def _sync_links(target_root: Path, sources: list[Path], configured: list[Path]) -> list[str]:
+    """Link each source folder into *target_root* under its own name, by the module rules.
+    Returns the names linked or unlinked this pass."""
+    state_path = target_root / STATE_FILE
+    state = _load_state(state_path)
+    raw = state.get("linked")
+    linked: dict = dict(raw) if isinstance(raw, dict) else {}
+    changed: list[str] = []
 
-    target = app_root / name
-    if target.exists() or _is_link(target):
-        if _is_link(target) or _read_origin(target).get(ORIGIN_KEY) != str(source):
-            return None
-        if _same_bytes(target / "plugin.js", source / "plugin.js"):
-            return None
-    refused = check_desktop_tree(source, source, skip=ROOT_LAYOUT_SKIP)
-    if refused:
-        raise OSError(refused)
-    publish_desktop_tree(source, target, None, ignore=root_layout_ignore(source, source),
-                         origin={ORIGIN_KEY: str(source)})
-    return target
+    # A link we made whose target left the checkout (or whose dir left the config) goes. Only a link
+    # still pointing exactly where we pointed it: anything else at that name is the user's.
+    for name, source in list(linked.items()):
+        link = target_root / name
+        source_path = Path(str(source))
+        if source_path.parent in configured and source_path.is_dir():
+            continue
+        if link.is_symlink() and os.readlink(link) == str(source_path):
+            with contextlib.suppress(OSError):
+                link.unlink()
+        del linked[name]
+        changed.append(name)
+
+    for source in sources:
+        name = source.name
+        link = target_root / name
+        if name in linked:  # linked once: present, or removed by the user (removal sticks)
+            continue
+        if link.exists() or link.is_symlink():  # a real install, an override or a hand link
+            continue
+        try:
+            target_root.mkdir(parents=True, exist_ok=True)
+            os.symlink(str(source), str(link), target_is_directory=True)
+        except OSError as exc:
+            logger.warning("fork plugin dirs: cannot link %s -> %s: %s", link, source, exc)
+            continue
+        linked[name] = str(source)
+        changed.append(name)
+        logger.info("fork plugin dirs: linked %s -> %s", link, source)
+
+    if changed:
+        _save_state(state_path, {"linked": linked})
+    return changed
 
 
-def reconcile_fork_desktop_halves(app_root: Path, seen: set, touched: list, refused: list,
-                                  materialize: Optional[Callable[..., Any]] = None) -> None:
-    """Publish desktop plugins from the configured dirs into *app_root* (the Webapp's
-    ``desktop-plugins/``), after the homes' own packages: a name in *seen* is never touched.
-    A ``plugin_dirs`` package's ``desktop/`` half goes through upstream's unified-package copy
-    (marker, opt-in like its agent half); a ``desktop_plugin_dirs`` plugin is copied standalone.
-    Copies whose source is gone are removed. Updates *seen*/*touched*/*refused* in place like
-    upstream's pass. Never raises."""
+def link_fork_plugin_dirs(user_dir: Path) -> list[str]:
+    """Make every ``fork.plugin_dirs`` plugin visible in *user_dir* (the active home's ``plugins/``)
+    and every ``fork.desktop_plugin_dirs`` plugin in the root's ``desktop-plugins/``, as upstream
+    dev-install links. Returns the names changed. Never raises."""
+    changed: list[str] = []
     try:
-        if materialize is None:
-            from hermes_cli.desktop_plugin_halves import materialize_desktop_half as materialize
-
-        for directory in configured_dirs(AGENT_KEY):
-            for name in _child_dirs(directory):
-                # An agent package's ``desktop/`` half only: a root plugin.js is not a desktop half here.
-                if name in seen or not (directory / name / "desktop" / "plugin.js").is_file():
-                    continue
-                try:
-                    result = materialize(directory / name, app_root, name)
-                except OSError as exc:
-                    logger.warning("desktop-plugins: skipping fork plugin dir package %s: %s", name, exc)
-                    refused.append({"name": name, "reason": str(exc)})
-                    continue
-                seen.add(name)
-                if result is not None:
-                    touched.append(str(result))
-
+        agent_dirs = configured_dirs(AGENT_KEY)
+        if agent_dirs:
+            try:
+                own = Path(user_dir).resolve()
+            except OSError:
+                own = Path(user_dir)
+            sources = [child for d in agent_dirs if d != own for child in _children(d, _MANIFESTS)]
+            changed += _sync_links(Path(user_dir), sources, agent_dirs)
         desktop_dirs = configured_dirs(DESKTOP_KEY)
-        for directory in desktop_dirs:
-            for name in _child_dirs(directory):
-                source = directory / name
-                if name in seen or not (source / "plugin.js").is_file():
-                    continue
-                try:
-                    result = _publish_standalone(source, app_root, name)
-                except OSError as exc:
-                    logger.warning("desktop-plugins: skipping fork desktop plugin %s: %s", name, exc)
-                    refused.append({"name": name, "reason": str(exc)})
-                    continue
-                seen.add(name)
-                if result is not None:
-                    touched.append(str(result))
-        _prune_standalone(app_root, touched)
+        if desktop_dirs:
+            from hermes_constants import get_default_hermes_root
+
+            app_root = Path(get_default_hermes_root()) / "desktop-plugins"
+            try:
+                own_app = app_root.resolve()
+            except OSError:
+                own_app = app_root
+            sources = [child for d in desktop_dirs if d != own_app for child in _children(d, ("plugin.js",))]
+            changed += _sync_links(app_root, sources, desktop_dirs)
     except Exception:
-        logger.warning("fork plugin dirs: desktop half reconcile failed", exc_info=True)
-
-
-def _prune_standalone(app_root: Path, touched: list) -> None:
-    """Remove this pass's standalone copies whose source ``plugin.js`` is gone (the source folder
-    was deleted, or its dir left ``desktop_plugin_dirs``). Only folders carrying our origin record."""
-    import shutil
-
-    from hermes_cli.desktop_plugin_halves import _is_link
-
-    for name in _child_dirs(app_root):
-        folder = app_root / name
-        if _is_link(folder):
-            continue
-        source = _read_origin(folder).get(ORIGIN_KEY)
-        if not isinstance(source, str) or not source:
-            continue
-        source_path = Path(source)
-        if source_path.parent in configured_dirs(DESKTOP_KEY) and (source_path / "plugin.js").is_file():
-            continue
-        shutil.rmtree(folder, ignore_errors=True)
-        touched.append(str(folder))
+        logger.warning("fork plugin dirs: linking configured plugin dirs failed", exc_info=True)
+    return changed
