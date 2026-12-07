@@ -4,10 +4,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { forkFloatingPetProps } from './pet'
+import { appleTouchTyping } from './text-entry'
 
 import { installForkMobileWebapp } from '.'
 
 const css = readFileSync(join(__dirname, 'mobile-webapp.css'), 'utf8')
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+const IPAD_DESKTOP_MODE = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
 
 describe('mobile Webapp host gating', () => {
   afterEach(() => {
@@ -19,6 +23,28 @@ describe('mobile Webapp host gating', () => {
     expect(before).toBeUndefined()
     // A no-op uninstall and no listeners: Enter on a native composer is untouched.
     expect(installForkMobileWebapp(document)()).toBeUndefined()
+  })
+})
+
+describe('autocorrect on Apple touch hardware (iOS bug 6)', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.hermesDesktopHost
+  })
+
+  it('keeps casing/correction/spelling on for iPhone and iPad (incl. desktop-class iPad) in the browser host', () => {
+    document.documentElement.dataset.hermesDesktopHost = 'browser'
+
+    expect(appleTouchTyping({ maxTouchPoints: 5, userAgent: IPHONE })).toBe(true)
+    expect(appleTouchTyping({ maxTouchPoints: 5, userAgent: IPAD_DESKTOP_MODE })).toBe(true)
+  })
+
+  it('leaves a Mac, non-Apple devices and native Desktop alone', () => {
+    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    expect(appleTouchTyping({ maxTouchPoints: 0, userAgent: IPAD_DESKTOP_MODE })).toBe(false)
+    expect(appleTouchTyping({ maxTouchPoints: 5, userAgent: 'Mozilla/5.0 (Linux; Android 15)' })).toBe(false)
+
+    delete document.documentElement.dataset.hermesDesktopHost
+    expect(appleTouchTyping({ maxTouchPoints: 5, userAgent: IPHONE })).toBe(false)
   })
 })
 
