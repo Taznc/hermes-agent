@@ -1,0 +1,31 @@
+/* Fork-owned (decision D5), moved out of styles.css. Loaded after styles.css
+   by src/fork/transcript-document.ts.
+
+   The transcript is a document, so it selects like one: a drag from an
+   assistant reply through a tool result into the next prompt must yield ONE
+   continuous selection that ⌘C copies whole. The body-level
+   `user-select: none` (the app is chrome, not a page) plus styles.css's
+   `button`/`[role=button]` rule would otherwise punch unselectable holes
+   through it — user bubbles are <button>s (click → edit), tool cards and
+   reasoning disclosures are buttons/summaries — and Chromium drops
+   `user-select: none` runs from the copied text, so a drag across a turn
+   silently lost the parts it crossed.
+
+   Text inside the thread wins; the interactive chrome that carries no prose
+   (icon action bars, the reaction slot, media, the decorative glyph spinner)
+   opts back out below so a stray drag on a control doesn't paint a selection.
+   The opt-outs carry one more attribute of specificity than the opt-in, so
+   they do not depend on where this sheet lands relative to component sheets
+   such as glyph-spinner.css. */
+[data-slot='aui_thread-content'],
+[data-slot='aui_thread-content'] * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+[data-slot='aui_thread-content']
+  :is([data-slot='aui_msg-actions'], [data-slot='aui_msg-reactions'], .glyph-spinner, img, picture, video, canvas, svg),
+[data-slot='aui_thread-content'] :is([data-slot='aui_msg-actions'], [data-slot='aui_msg-reactions'], .glyph-spinner) * {
+  -webkit-user-select: none;
+  user-select: none;
+}
