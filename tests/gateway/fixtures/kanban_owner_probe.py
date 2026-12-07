@@ -11,6 +11,9 @@ import threading
 import time
 
 from local_recovery_probe import daemon, websocket, rpc
+# >>> FORK ANCHOR: kanban-route-policy-test-waiver <<< (probe children miss conftest's in-process waiver; kanban_recovery_probe imports this module)
+from hermes_fork.kanban import route_policy
+route_policy._ADMIT_ALL_FOR_TESTS = True
 
 
 class Model(BaseHTTPRequestHandler):
