@@ -53,6 +53,7 @@ function view(sessionId: string, messages: ChatMessage[]): SessionView {
     $reasoningEffortWire: atom(''),
     $runtimeId: atom(sessionId),
     $storedId: atom(`stored-${sessionId}`),
+    $transcriptStoredId: atom<string | null>(`stored-${sessionId}`),
     $turnStartedAt: atom(null),
     kind: 'primary'
   }

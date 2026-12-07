@@ -154,7 +154,7 @@ class TestForeground:
     def test_malformed_memory_max_override_is_ignored(self, placed, monkeypatch):
         monkeypatch.setenv(ts.MEMORY_MAX_ENV, "12G; rm -rf /")
         argv = ts.scope_foreground(["bash"])
-        assert f"MemoryMax={pr._worker_memory_max_bytes()}" in argv
+        assert f"MemoryMax={systemd_scope._worker_memory_max_bytes()}" in argv
 
     def test_missing_runtime_dir_is_supplied_to_systemd_run(self, placed, monkeypatch):
         monkeypatch.delenv("XDG_RUNTIME_DIR")
@@ -416,7 +416,7 @@ def test_live_foreground_command_leaves_the_host_cgroup(tmp_path, monkeypatch):
     monkeypatch.setattr(ts, "_placement", None)
     monkeypatch.delenv(ts.DISABLE_ENV, raising=False)
     monkeypatch.setattr(pr, "_is_supervised_gateway_process", lambda: False)
-    monkeypatch.setattr(pr, "_SYSTEMD_SCOPE_AVAILABLE", None)
+    monkeypatch.setattr(systemd_scope, "_SYSTEMD_SCOPE_AVAILABLE", None)
     from terminal_backends.local import LocalEnvironment
 
     env = LocalEnvironment(cwd=str(tmp_path), timeout=60)

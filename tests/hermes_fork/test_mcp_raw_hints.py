@@ -289,9 +289,12 @@ def _registered() -> set:
 
 
 def _gate_skipped() -> set:
-    """Tools the untrusted-server approval gate lets through without asking."""
-    from tools.mcp.policy import _tool_is_read_only
-    return {name for name in _registered() if _tool_is_read_only(_SERVER, name)}
+    """Tools whose captured ``readOnlyHint`` is an honest ``True``. Upstream's trust gate now ignores
+    the hint on untrusted servers (``tools.mcp.policy._tool_is_read_only`` is False there), but the
+    captured hint still drives read-only classification on trusted servers (retry safety), so the
+    sanitized value is what this asserts."""
+    from tools.mcp.policy import _raw_tool_read_only_hint
+    return {name for name in _registered() if _raw_tool_read_only_hint(_SERVER, name)}
 
 
 @pytest.mark.parametrize("mode", ["stdio", "http"])

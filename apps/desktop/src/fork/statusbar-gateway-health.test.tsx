@@ -19,7 +19,8 @@ import { $gatewayRestarting } from '@/store/system-actions'
 import { useMemoizedStatusBarGatewayHealth } from './statusbar-gateway-health'
 
 const counts = vi.hoisted(() => ({ left: 0, hook: 0 }))
-const leftIds = vi.hoisted(() => new Set(['command-center', 'gateway-health', 'agents', 'cron', 'webhooks']))
+// The left items upstream still renders: its redesign retired 'cron' and 'command-center' (RETIRED_IN_REDESIGN).
+const leftIds = vi.hoisted(() => new Set(['gateway-health', 'agents', 'webhooks']))
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof ReactModule>()
 
@@ -83,7 +84,7 @@ afterEach(() => {
 })
 
 describe('production statusbar health memo seam', () => {
-  it('20 usage updates avoid health computations and five actual memoized left-child renders', () => {
+  it('20 usage updates avoid health computations and left-child re-renders after one memoized render each', () => {
     function Harness() {
       counts.hook++
       const { leftStatusbarItems, statusbarItems } = useStatusbarItems(options)
@@ -97,7 +98,7 @@ describe('production statusbar health memo seam', () => {
       </MemoryRouter>
     )
 
-    expect(counts.left).toBe(5)
+    expect(counts.left).toBe(leftIds.size)
     vi.mocked(statusBarGatewayHealth).mockClear()
     counts.left = 0
     counts.hook = 0

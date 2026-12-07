@@ -18,7 +18,7 @@ tree with every guard passing). This module adds ownership on top of upstream's 
   predicate in :mod:`hermes_fork.worktree_pr_merged` (a merged PR counts only at the tree's HEAD).
 
 Wiring (anchor ``worktree-prune-ownership``): ``hermes_cli/worktree_ops.py`` calls :func:`install`
-as its last statement; ``tools/subagent_worktree.py`` calls :func:`mark_created_worktree`. The
+as its last statement; ``agent/subagents/worktree.py`` calls :func:`mark_created_worktree`. The
 replaced upstream bodies are pinned by hash in ``tests/hermes_fork/test_worktree_prune_ownership.py``.
 """
 

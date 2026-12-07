@@ -62,7 +62,7 @@ def _polls_tool_list(server) -> bool:
     capability info (``_advertises_tools``' legacy fallback) poll only after connection and
     discovery complete, even when discovery found zero tools. A bare synthetic legacy task
     still pings without a spurious list_tools
-    (tests/tools/test_mcp_capability_gating.py::test_keepalive_uses_ping_legacy_fallback).
+    (upstream pinned this in test_keepalive_uses_ping_legacy_fallback, since removed with the tools/mcp/ move).
     ``tools.listChanged`` is deliberately NOT a reason to skip: the TypeScript SDK's ``McpServer``
     advertises it unconditionally, including on stateless transports that have no channel to
     deliver it (the Our House gateway: sdk 1.29, ``sessionIdGenerator: undefined``)."""

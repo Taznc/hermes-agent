@@ -34,8 +34,8 @@ SUPERSEDED: dict[str, str] = {
     "tests/hermes_cli/test_approvals_test.py::TestVerdicts::test_mode_off_bypasses_dangerous_but_not_hardline":
         _LIFECYCLE,
     "tests/hermes_cli/test_approvals_test.py::TestOutputAndWiring::test_json_output_is_machine_readable": _LIFECYCLE,
-    "tests/tools/test_hardline_blocklist.py::test_yolo_env_var_cannot_bypass_hardline": _LIFECYCLE,
-    "tests/tools/test_approval.py::TestWebhookApprovalExclusion::test_webhook_dangerous_command_approves_when_opted_in":
+    "tests/approval/test_hardline_blocklist.py::test_yolo_env_var_cannot_bypass_hardline": _LIFECYCLE,
+    "tests/approval/test_approval.py::TestWebhookApprovalExclusion::test_webhook_dangerous_command_approves_when_opted_in":
         _LIFECYCLE,
     "tests/hermes_cli/test_worktree.py::TestPrMergedEscapeHatch::test_merged_pr_tree_is_reaped": _PR_MERGED_AT_HEAD,
     "tests/hermes_cli/test_worktree.py::TestPrMergedEscapeHatch::test_merged_verdict_memoized_by_branch_and_head":

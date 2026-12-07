@@ -81,7 +81,7 @@ const $localArchiveBlockers = computed(
         claim(id, 'pending-input')
       }
 
-      if (status === 'background') {
+      if (status === 'background' || status === 'delegating') {
         claim(id, 'background-work')
       }
     }
