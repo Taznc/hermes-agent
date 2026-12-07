@@ -86,7 +86,7 @@ def test_provider_slower_than_default_cap_is_kept_when_key_is_30(tmp_path, monke
     with _agent_in(home, monkeypatch) as agent:
         assert agent._memory_manager is not None
         assert [p.name for p in agent._memory_manager.providers] == ["slowmem"]
-        injected = _memory_turn_start_and_prefetch(agent, "what did we decide about the deploy?")
+        injected = _memory_turn_start_and_prefetch(agent, "what did we decide about the deploy?", None, "")
     assert MARKER in injected
 
 
@@ -94,7 +94,7 @@ def test_unset_key_keeps_upstream_default_and_drops_the_slow_provider(tmp_path, 
     home = _home(tmp_path, "default", "")
     with _agent_in(home, monkeypatch) as agent, caplog.at_level(logging.WARNING):
         assert agent._memory_manager._external_prefetch_timeout == memory_manager._EXTERNAL_PREFETCH_TIMEOUT_S
-        injected = _memory_turn_start_and_prefetch(agent, "what did we decide about the deploy?")
+        injected = _memory_turn_start_and_prefetch(agent, "what did we decide about the deploy?", None, "")
     assert injected == ""
     assert "'slowmem' prefetch timed out" in caplog.text
 
