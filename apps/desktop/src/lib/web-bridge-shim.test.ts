@@ -143,7 +143,18 @@ const VERIFIED_SAFE: Record<string, string> = {
   // stopPreviewFileWatch calls (each behind `if (record.watchId)`) dead code.
   // Hot-reload falls back to the loader's 5s poll.
   'contrib/runtime-loader.ts:watchPreviewFile': 'inside try/catch in watchDiskPluginFile',
-  'contrib/runtime-loader.ts:stopPreviewFileWatch': 'behind if (record.watchId), never set without watchPreviewFile'
+  'contrib/runtime-loader.ts:stopPreviewFileWatch': 'behind if (record.watchId), never set without watchPreviewFile',
+  // connectBridge() assigns the local `bridge` only when the candidate has BOTH
+  // scheduleStreamWorkWake and onStreamWorkWake; every later call is behind
+  // `if (!bridge)` / `nativeWake && bridge`. The shim omits both, so the
+  // clock keeps its in-renderer timer.
+  'lib/stream-work-clock.ts:onStreamWorkWake': 'bridge is assigned only when both wake members exist',
+  'lib/stream-work-clock.ts:scheduleStreamWorkWake': 'bridge is assigned only when both wake members exist',
+  // bridge() returns the optional `pluginFiles` namespace, which the shim
+  // omits, so `bridge()?.grants(...)` / `bridge()?.revoke(...)` short-circuit
+  // on the namespace before any member lookup.
+  'contrib/plugin-files.ts:grants': 'optional pluginFiles namespace short-circuits',
+  'contrib/plugin-files.ts:revoke': 'optional pluginFiles namespace short-circuits'
 }
 
 interface Site {

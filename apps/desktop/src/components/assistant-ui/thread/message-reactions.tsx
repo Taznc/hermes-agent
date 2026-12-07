@@ -156,7 +156,6 @@ export const ReactionPicker: FC<{
                   copyAction.onCopy()
                 }}
                 size="icon-sm"
-                title={copyAction.label}
                 variant="ghost"
               >
                 <Copy />

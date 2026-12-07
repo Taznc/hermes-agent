@@ -14,6 +14,8 @@
  * on purpose: hydration can run before Desktop plugins finish registering.
  */
 
+import { forkUiEnabled } from '@/fork/fork-mode'
+
 const TOOL_CALL_NAME = 'tool_call'
 const BRIDGE_TOOL_NAMES = new Set([TOOL_CALL_NAME, 'tool_describe', 'tool_search'])
 const CONNECTOR_NAME = /^connectors__/i
@@ -80,7 +82,8 @@ export function bridgedCallOverride(
   toolName: string,
   args: Record<string, unknown>
 ): { args?: never; argsText?: string; toolName?: string } {
-  const unwrapped = unwrapBridgedCall(toolName, args)
+  // Upstream's own tests run with fork UI off (fork-test-seam) and assert upstream hydration.
+  const unwrapped = forkUiEnabled() ? unwrapBridgedCall(toolName, args) : null
 
   if (!unwrapped) {
     return {}
