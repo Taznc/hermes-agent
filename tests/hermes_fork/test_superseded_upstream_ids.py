@@ -19,10 +19,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load(path: Path):
-    spec = importlib.util.spec_from_file_location(f"_superseded_probe_{path.stem}", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """Import through the ``tests`` package when possible, so modules with package-relative helper
+    imports (``tests/approval/*``) load the way pytest loads them; fall back to a file load."""
+    dotted = ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
+    try:
+        return importlib.import_module(dotted)
+    except ImportError:
+        spec = importlib.util.spec_from_file_location(f"_superseded_probe_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
 
 
 @pytest.mark.parametrize("nodeid", sorted(SUPERSEDED))
@@ -31,6 +37,8 @@ def test_superseded_node_id_resolves(nodeid):
     path = REPO_ROOT / file_part
     assert path.is_file(), f"{nodeid}: {file_part} no longer exists (upstream moved it?)"
     target = _load(path)
+    if names:
+        names[-1] = names[-1].split("[", 1)[0]  # a parametrized id names its function plus "[params]"
     for name in names:
         assert hasattr(target, name), f"{nodeid}: {name} not found"
         target = getattr(target, name)

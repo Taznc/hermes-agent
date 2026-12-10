@@ -23,7 +23,7 @@ from gateway.message_timestamps import format_message_timestamp
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 from hermes_fork import memory as fork_memory
 from hermes_fork import memory_recall_filter as rf
-from tools.process_registry_notifications import format_process_notification
+from agent.completion_notices.rendering import format_process_notification
 
 HUMAN = "what did we decide about the hindsight reranker thread count?"
 
