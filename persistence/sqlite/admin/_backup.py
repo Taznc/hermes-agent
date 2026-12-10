@@ -308,10 +308,6 @@ def verify_sqlite_integrity(
     except OSError as exc:
         return _done(f"cannot stat: {exc}")
     size = st.st_size
-    # >>> FORK ANCHOR: live-db-header-check <<<
-    from hermes_fork.live_db_verify import resolve_checks as _fork_resolve_checks
-    check_header, run_pragma = _fork_resolve_checks(path, check_header, run_pragma)
-    # <<< FORK ANCHOR >>>
     # A short main file or a bad header magic is decided by SQLite itself when a WAL may still
     # hold the pages and the caller asked for the probe; without either the raw verdict stands.
     wal_may_serve = run_pragma and _wal_may_hold_pages(path)

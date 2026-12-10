@@ -62,6 +62,20 @@ def title_prompt(prompt):
     return telegram_titles.title_prompt(prompt)
 
 
+def title_source_kwargs(run_params, prompt):
+    """``run_conversation`` kwargs that title a session from the text the user typed.
+
+    The TUI/Desktop/Switchboard turn prepends per-turn notes (HUD surface, reactions, barge-in)
+    to the model-facing message; without this the titler names the note ("Switchboard rich
+    content") instead of the request. Anchor ``title-from-typed-text`` in
+    ``tui_gateway/prompt_turn.py``. Empty or non-text prompts (image-only) keep upstream's
+    behaviour, because an empty ``title_user_message`` would suppress titling.
+    """
+    if "title_user_message" not in run_params or not isinstance(prompt, str) or not prompt.strip():
+        return {}
+    return {"title_user_message": prompt}
+
+
 def _title_config():
     """The profile-scoped ``auxiliary.title_generation`` mapping, or {} (as upstream's language read)."""
     from agent.title_generator import _title_config

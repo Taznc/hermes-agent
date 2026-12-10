@@ -813,6 +813,9 @@ def _invoke_agent(
         run_kwargs["persist_user_display_metadata"] = display_metadata
     if turn_author and "turn_author" in run_params:
         run_kwargs["turn_author"] = turn_author
+    # >>> FORK ANCHOR: title-from-typed-text <<< (T2; hermes_fork.session_titles)
+    from hermes_fork.session_titles import title_source_kwargs
+    run_kwargs.update(title_source_kwargs(run_params, prompt))
     if "prelude" in run_params:
         from agent.onboarding_session import onboarding_prelude
         prelude = onboarding_prelude(agent, st.history)

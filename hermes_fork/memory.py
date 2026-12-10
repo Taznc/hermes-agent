@@ -28,7 +28,10 @@ already resolved, so a profile's own ``config.yaml`` governs its sessions.
 
 Called from exactly one site: the ``memory-external-prefetch-timeout`` FORK ANCHOR
 in ``agent.agent_init._init_memory``, where the external provider's
-``MemoryManager`` is constructed.
+``MemoryManager`` is constructed through :func:`fork_memory_manager`. The same
+factory also applies ``memory.skip_synthetic_recall`` (default on; see
+``hermes_fork.memory_recall_filter``), so that anchor carries both fork behaviours
+and the name stays stable for release checks that grep for it.
 """
 
 from __future__ import annotations
@@ -41,6 +44,20 @@ logger = logging.getLogger(__name__)
 
 CONFIG_KEY = "external_prefetch_timeout"
 _warned: set[str] = set()
+
+
+def fork_memory_manager(manager_cls: type, mem_config: Any) -> Any:
+    """Build the external provider's ``MemoryManager`` with the fork's memory settings.
+
+    ``external_prefetch_timeout`` as below; with ``skip_synthetic_recall`` on (the
+    default) the instance's class is ``manager_cls`` plus the recall filter, so
+    ``isinstance(manager, manager_cls)`` still holds.
+    """
+    from hermes_fork import memory_recall_filter
+
+    if memory_recall_filter.enabled(mem_config):
+        manager_cls = memory_recall_filter.filtered_manager_class(manager_cls)
+    return manager_cls(external_prefetch_timeout=external_prefetch_timeout(mem_config))
 
 
 def external_prefetch_timeout(mem_config: Any) -> Optional[float]:

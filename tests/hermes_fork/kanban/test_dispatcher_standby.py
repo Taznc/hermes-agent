@@ -438,3 +438,46 @@ def test_error_tick_completes_but_is_not_success():
     health.standby("contended")
     now[0] += 1000
     assert health.snapshot()["stalled"] is False
+
+
+def test_held_reasons_are_payload_free_tokens():
+    res = DispatchResult()
+    res.respawn_guarded.extend([
+        ("t_1", "dispatch_paused"), ("t_2", "dispatch_paused"),
+        ("t_3", "weekly Anthropic guard: 81% >= 70% (reset 2026-11-09T13:59:59+00:00)"),
+        ("t_4", "rate_limit_cooldown"),
+    ])
+    res.rate_limited.append("t_5")
+    res.memory_pressure = "critical"
+    other = DispatchResult(skipped_locked=True)
+    counts = ds.held_reason_counts([res, None, other], paused=True)
+    assert counts == {"dispatch_paused": 2, "weekly_anthropic_guard": 1, "rate_limit_cooldown": 1,
+                      "rate_limited": 1, "skipped_locked": 1, "memory_pressure_critical": 1,
+                      "hermes_pause": 1}
+    assert ds.held_reason_counts([DispatchResult(), None]) == {}
+    assert ds._held_key("") == "unknown" and len(ds._held_key("x" * 99)) == 40
+
+
+def test_no_spawn_since_marks_the_start_of_the_current_streak():
+    now = [1000.0]
+    health = ds.DispatcherHealth(interval=60, clock=lambda: now[0], wall=lambda: now[0])
+    health.lead()
+    paused = DispatchResult()
+    paused.respawn_guarded.append(("t_1", "dispatch_paused"))
+
+    def tick(streak, results):
+        health.begin_tick()
+        health.finish_tick(results, ready_pending=bool(streak), no_spawn_streak=streak)
+        now[0] += 60
+        return health.snapshot()
+
+    assert tick(0, [("b", DispatchResult())])["no_spawn_since"] is None
+    first = tick(1, [("b", paused)])
+    assert first["no_spawn_since"] == 1060.0 and first["held"] == {"dispatch_paused": 1}
+    later = tick(2, [("b", paused)])
+    later = tick(3, [("b", paused)])
+    assert later["no_spawn_since"] == 1060.0  # held since the streak began, not this tick
+    json.dumps(later)  # the snapshot stays JSON-serialisable for the health line / file
+    cleared = tick(0, [("b", DispatchResult())])
+    assert cleared["no_spawn_since"] is None and cleared["held"] == {}
+    assert tick(1, [("b", paused)])["no_spawn_since"] == 1300.0  # a new streak restarts

@@ -43,8 +43,19 @@ per-call config read cannot share one site:
 - `short-topic-title-prompt` (in `generate_title`, pre-existing): now calls
   `session_titles.title_prompt`, which fills the word rule and examples, then
   delegates to `telegram_titles.title_prompt` (the opt-in Telegram refinement).
+- `title-from-typed-text` (`tui_gateway/prompt_turn.py::_invoke_agent`, 3 lines):
+  passes `title_source_kwargs(run_params, prompt)`, so the Desktop/Switchboard
+  turn titles from the text the user typed. Without it the titler read the
+  per-turn notes prepended to the model-facing message (the Switchboard surface
+  note) and named sessions "Switchboard rich content". The gateway platform
+  path already passes `title_user_message`; this anchor brings the TUI/Desktop
+  path in line. Empty/non-text prompts are left to upstream (an empty string
+  would suppress titling). Drop it if upstream starts passing
+  `title_user_message` from `tui_gateway`.
 
-Tests: `tests/hermes_fork/test_session_titles.py`; upstream's
+Tests: `tests/hermes_fork/test_session_titles.py`,
+`tests/hermes_fork/test_session_title_source.py` (unit + through
+`_run_prompt_submit`); upstream's
 `tests/agent/test_title_generator.py` echo-guard test parametrizes on the
 rebound set and so covers the new examples too.
 

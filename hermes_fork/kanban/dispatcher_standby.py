@@ -38,6 +38,12 @@ What this changes relative to the upstream baseline:
   (``capacity_wait_boards``, ``capacity_wait_streak``) and does not feed the
   "dispatcher stuck" streak; free capacity with no spawn still does. Rules:
   :mod:`hermes_fork.kanban.capacity_wait`.
+* Why work is held. ``held`` (``{reason: count}``, e.g. ``dispatch_paused``,
+  ``weekly_anthropic_guard``) names what the last tick held back, and
+  ``no_spawn_since`` the wall time the current ready-but-no-spawn streak began,
+  so an external watchdog can alert on "claimable work idle for hours" without
+  parsing the rate-limited "dispatcher stuck" warning text. Observed need: on
+  2026-11-28/29 a leaked test pause held every board ~18h with no alert.
 
 Observable per watcher at ``runner._fork_kanban_dispatcher_health.snapshot()``
 (every role, including standby and disabled), and machine-wide in the leader
@@ -93,6 +99,53 @@ _PUBLISH_PERIOD_S = 10.0
 _STALL_FLOOR_S = 30.0
 _REPORT_EVERY_S = 300.0
 _IDLE_PHASES = frozenset({"sleeping", "standby", "disabled", "stopped", "retained", "starting"})
+_HELD_KEY_MAX = 40
+
+
+def _held_key(reason: Any) -> str:
+    """Stable token for one hold reason: the text before any ``:``/``(``, as snake_case.
+
+    Respawn-guard reasons may carry figures (``weekly Anthropic guard: 81% >= 70%
+    (reset ...)``); only the fixed prefix is kept, so the snapshot stays free of
+    task ids, board names, paths and error text.
+    """
+    text = str(reason or "unknown").split(":", 1)[0].split("(", 1)[0].strip().lower()
+    key = "".join(ch if ch.isalnum() else "_" for ch in text).strip("_")
+    while "__" in key:
+        key = key.replace("__", "_")
+    return (key or "unknown")[:_HELD_KEY_MAX]
+
+
+def held_reason_counts(results: Iterable[Any], *, paused: bool = False) -> dict[str, int]:
+    """Why this tick held spawnable work back, as ``{reason: count}`` (empty when nothing was held).
+
+    The same sources as ``kanban_db_dispatch.describe_suppression`` (the "dispatcher
+    stuck" warning text), in machine-readable form for the health snapshot: per-task
+    respawn-guard reasons (``dispatch_paused``, ``weekly_anthropic_guard``,
+    ``rate_limit_cooldown`` ...), rate-limited releases, a held board lock, critical
+    memory pressure, and the global ``hermes pause``.
+    """
+    counts: dict[str, int] = {}
+
+    def add(key: str, n: int = 1) -> None:
+        counts[key] = counts.get(key, 0) + n
+
+    for res in results:
+        if res is None:
+            continue
+        for entry in getattr(res, "respawn_guarded", ()) or ():
+            reason = entry[1] if isinstance(entry, (tuple, list)) and len(entry) > 1 else entry
+            add(_held_key(reason))
+        rate_limited = getattr(res, "rate_limited", ()) or ()
+        if rate_limited:
+            add("rate_limited", len(rate_limited))
+        if getattr(res, "skipped_locked", False):
+            add("skipped_locked")
+        if getattr(res, "memory_pressure", None) == "critical":
+            add("memory_pressure_critical")
+    if paused:
+        add("hermes_pause")
+    return counts
 
 
 class DispatcherHealth:
@@ -119,6 +172,7 @@ class DispatcherHealth:
             "guard_deferred_boards": 0, "no_capacity_boards": 0, "error_boards": 0,
             "ready_pending": False, "no_spawn_streak": 0,
             "capacity_wait_boards": 0, "capacity_wait_streak": 0,
+            "held": {}, "no_spawn_since": None,
         }
 
     # -- role -------------------------------------------------------------
@@ -169,6 +223,7 @@ class DispatcherHealth:
             or getattr(res, "memory_pressure", None) == "critical"
         ) for _, res in results)
         errors = sum(res is None for _, res in results)
+        held = held_reason_counts((res for _, res in results), paused=paused)
         # Precedence: an error outranks everything; "no_spawn" means ready work
         # exists but nothing started for no reported reason (not an inferred hang);
         # "capacity_wait" means every pending row is held by an occupied limit.
@@ -191,6 +246,11 @@ class DispatcherHealth:
             guard_deferred_boards=guarded, no_capacity_boards=capped, error_boards=errors,
             ready_pending=bool(ready_pending), no_spawn_streak=no_spawn_streak,
             capacity_wait_boards=capacity_wait_boards, capacity_wait_streak=capacity_wait_streak,
+            held=held,
+            # Wall time of the first tick of the current ready-but-no-spawn streak, so an
+            # external watchdog reads "held since" directly instead of streak x interval.
+            no_spawn_since=(None if no_spawn_streak <= 0 else
+                            self._state.get("no_spawn_since") or self._state["last_attempt_at"]),
         )
         if outcome != "error":
             self._state["last_success_at"] = finished  # liveness, even when idle
