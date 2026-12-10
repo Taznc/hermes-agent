@@ -1,4 +1,4 @@
-"""``tools.tool_search.eager`` (``tool-search-eager`` anchor in ``tools/tool_search.py``): a listed plugin
+"""``tools.tool_search.eager`` (``tool-search-eager`` anchor in ``tools/deferral.py``): a listed plugin
 or MCP tool stays in the model-visible array instead of hiding behind the tool-search bridge."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import pytest
 import json
 
 from hermes_fork import tool_search_eager
-from tools import tool_search
+from tools import deferral as tool_search
 from tools.registry import registry
 
 

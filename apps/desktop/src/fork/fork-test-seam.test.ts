@@ -22,7 +22,7 @@ const flagValue = () => (globalThis as unknown as Record<symbol, unknown>)[FLAG]
 const APP_ENTRIES = ['src/entry.ts', 'src/main.tsx', 'src/web-bridge-shim.ts', 'src/fork/web-viewport.ts']
 
 const ASSET_LOADERS = Object.fromEntries(
-  ['.css', '.svg', '.png', '.jpg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.mp3', '.wav', '.md'].map(
+  ['.css', '.svg', '.png', '.jpg', '.gif', '.webp', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.mp3', '.wav', '.md'].map(
     ext => [ext, 'empty' as const]
   )
 )

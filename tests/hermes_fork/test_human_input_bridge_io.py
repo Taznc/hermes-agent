@@ -48,7 +48,7 @@ async def test_native_projection_is_off_loop_and_preserves_context(monkeypatch):
     install_turn_runner(Turn)
     turn = Turn()
     turn._fork_human_input_owner = SimpleNamespace(delay_seconds=120, watch_native_clarify=watch)
-    monkeypatch.setattr("tools.clarify_gateway.get_clarify_timeout", lambda: 10)
+    monkeypatch.setattr("approval.clarify_gateway.get_clarify_timeout", lambda: 10)
     assert await turn._send_shared_clarify(SimpleNamespace(clarify_id="exact")) == "rendered"
     assert observed[0][0] != event_loop_thread
     assert observed[0][1] == "owning-profile"

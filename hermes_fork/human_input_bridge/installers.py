@@ -42,7 +42,7 @@ def install_turn_runner(cls):
                 old_write = events.fanout.write
                 def write(frame, **kw):
                     if frame.get("method") == "clarify":
-                        from tools.clarify_gateway import get_clarify_timeout
+                        from approval.clarify_gateway import get_clarify_timeout
                         timeout = get_clarify_timeout()
                         owner.watch_authority(events, sid, frame["id"], kind="clarify",
                                               payload={k: v for k, v in frame["params"].items() if k != "session_id"}, delay_seconds=owner.delay_seconds,
@@ -72,7 +72,7 @@ def install_turn_runner(cls):
         result = await clarify(turn, entry, **kwargs)
         owner = getattr(turn, "_fork_human_input_owner", None)
         if owner:
-            from tools.clarify_gateway import get_clarify_timeout
+            from approval.clarify_gateway import get_clarify_timeout
             timeout = get_clarify_timeout()
             await asyncio.to_thread(owner.watch_native_clarify, entry.clarify_id,
                                     expires_at=time.time() + timeout if timeout > 0 else None,

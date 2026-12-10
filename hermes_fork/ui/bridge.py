@@ -17,7 +17,7 @@ _UNBOUND = object()
 def _default_timeout() -> float | None:
     """``agent.clarify_timeout`` (the single wait budget for every human prompt); ``<= 0`` = unlimited."""
     try:
-        from tools.clarify_gateway import get_clarify_timeout
+        from approval.clarify_gateway import get_clarify_timeout
         timeout = get_clarify_timeout()
     except Exception:
         return 300.0

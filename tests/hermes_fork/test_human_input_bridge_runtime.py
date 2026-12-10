@@ -255,7 +255,7 @@ def test_production_authority_clarify_preserves_local_lock(tmp_path, monkeypatch
 def test_production_approval_notify_keeps_original_waiter(tmp_path, monkeypatch):
     from gateway.run_turn_runner import TurnRunner
     from hermes_fork.human_input_bridge.runtime import bind_agent, release_agent
-    from tools.approval_gateway_wait import _await_gateway_decision
+    from approval.gateway_wait import _await_gateway_decision
     monkeypatch.setattr("hermes_constants.get_hermes_home", lambda: tmp_path)
     agent = SimpleNamespace()
     owner = bind_agent(agent, config={"human_input_bridge": {"enabled": True, "telegram": RECIPIENT}})
@@ -281,7 +281,7 @@ def test_production_approval_notify_keeps_original_waiter(tmp_path, monkeypatch)
         assert result[0]["choice"] == "deny"
         assert owner.mailbox.get(handle)["status"] == "submitted"
     finally:
-        from tools import approval
+        from approval import gate as approval
         approval.clear_session("notify-source")
         worker.join(5)
         release_agent(agent)
@@ -304,9 +304,9 @@ def test_disabled_and_profile_scoped_config(tmp_path, monkeypatch):
 
 def test_native_clarify_exact_id_and_redacted_approval(tmp_path):
     from hermes_fork.human_input_bridge.owner import OwnerBridge
-    from tools import clarify_gateway as clarify
-    from tools import approval
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval import clarify_gateway as clarify
+    from approval import gate as approval
+    from approval.gateway_wait import _ApprovalEntry
     box = Mailbox(tmp_path / "private" / "mailbox.db")
     owner = OwnerBridge(box, RECIPIENT)
     first = clarify.register("first", "source", "First?", None)

@@ -14,7 +14,7 @@ Examples: ``systemctl [--user] stop|restart|reload|kill|disable|mask ...``, ``se
   run it themselves.
 
 A trusted channel is an approval notifier registered in THIS process for the current session through
-``tools.approval.register_gateway_notify``. Two callers register one: the messaging gateway
+``approval.gate.register_gateway_notify``. Two callers register one: the messaging gateway
 (``/approve`` or buttons, behind the adapter's user authorisation) and the TUI/Desktop gateway
 (``approval.respond``). For a TUI/Desktop session every attached client must be an authenticated
 WebSocket. A stdio client, such as a standalone ``hermes --tui`` that any process can drive under a
@@ -34,7 +34,7 @@ Scope: this is a command-approval rule, not a sandbox. Actions that never reach 
 are out of scope, just as they are for every other approval rule: ``execute_code`` subprocesses,
 the body of a script file, D-Bus clients, and ``kill`` of a unit's PID.
 
-Anchors (``lifecycle-consent``): ``tools.approval.check_all_command_guards`` (runtime) and
+Anchors (``lifecycle-consent``): ``approval.gate.check_all_command_guards`` (runtime) and
 ``hermes_cli.approvals_test.evaluate_command`` (the dry-run verdict).
 
 The same consent also covers shell access to the human-input bridge's answer mailbox
@@ -85,7 +85,7 @@ _EXTRA = [
 
 
 def _det():
-    from tools import approval_detection
+    from approval.detection import patterns as approval_detection
     return approval_detection
 
 
@@ -245,7 +245,7 @@ def dry_run_verdict(command: str):
     if hit is None or _floor_owned(command):
         return None
     desc, (_subject, label, _key) = hit
-    from tools import approval_floors
+    from approval import floors as approval_floors
     if (deny := approval_floors._match_user_deny_rule(command)) is not None:
         return ("user-deny", deny, "matches a user-defined approvals.deny rule in config.yaml "
                                    "(blocked even under --yolo / mode=off)")
@@ -255,7 +255,7 @@ def dry_run_verdict(command: str):
 
 
 def _untrusted_reason(notify_cb, session_key: str) -> str | None:
-    from tools import approval_context as ctx
+    from approval import context as ctx
     if ctx._is_single_query_approval_context():
         return "this is a single-query (-q) session (approvals.single_query_mode does not apply to lifecycle actions)"
     if ctx._is_cron_approval_context():
@@ -306,11 +306,13 @@ def guard(command: str, env_type: str, has_host_access: bool = False) -> dict | 
     """Runtime decision for ``check_all_command_guards``. Returns None when *command* is not a
     lifecycle or approval-integrity command, or when an unconditional non-reboot floor owns it.
     Otherwise returns the final approval dict."""
+    from approval import gate as A
+    if A._should_skip_container_guards(env_type, has_host_access=has_host_access):
+        return None  # an isolated container takes upstream's container path (_floor_verdict)
     hit = _classify_any(command)
     if hit is None or _floor_owned(command):
         return None
     desc, policy = hit
-    from tools import approval as A
     if (deny := A._user_deny_block(command)) is not None:
         return deny
     # A Desktop batch may have prepared a decision for this exact call. It is accepted only when this
@@ -329,8 +331,8 @@ _MARK = "lifecycle_consent"
 
 
 def _decide(command: str, desc: str, policy=_LIFECYCLE) -> dict:
-    from tools import approval as A
-    from tools import approval_context as ctx
+    from approval import gate as A
+    from approval import context as ctx
     subject, label, pattern_key = policy
     session_key = ctx.get_current_session_key()
     notify_cb = A._gateway_notify_cb(session_key)
@@ -353,7 +355,7 @@ def _decide(command: str, desc: str, policy=_LIFECYCLE) -> dict:
     data = {"command": command, "description": description, "pattern_key": pattern_key,
             "pattern_keys": [pattern_key, f"{pattern_key}:{uuid.uuid4().hex}"],
             "allow_session": False, "allow_permanent": False}
-    from tools.approval_gateway_wait import _await_gateway_decision
+    from approval.gateway_wait import _await_gateway_decision
     decision = _await_gateway_decision(session_key, notify_cb, data)
     choice = decision.get("choice")
     common = {"pattern_key": pattern_key, "description": description}

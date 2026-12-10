@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 
 import { handleSessionInfoEvent } from '@/app/session/hooks/use-message-stream/gateway-event/session-info'

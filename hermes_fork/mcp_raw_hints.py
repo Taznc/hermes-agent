@@ -4,7 +4,7 @@ mcp 2.x validates the raw ``tools/list`` result with pydantic in lax mode, which
 
 * fail-open: a coercible non-bool ``readOnlyHint`` (``"yes"``, ``"true"``, ``1``, ``1.0``) parses as
   ``True``. After parsing it looks exactly like an honest ``True``, so a tool on a ``trust: untrusted``
-  server skips the approval gate (``tools.mcp_tool_registration._annotation_read_only_hint`` only sees the parsed value);
+  server skips the approval gate (``tools.mcp.handlers._annotation_read_only_hint`` only sees the parsed value);
 * availability: an uncoercible value (``""``, ``2``, ``[1]``, ``{}``) in any annotation field, a
   non-string ``title``, or a non-object ``annotations`` raises ``ValidationError`` for the WHOLE list.
   The server never connects (parked after the retry budget) and a post-connect refresh fails.
@@ -24,7 +24,7 @@ SDK, which ignores them):
 * ``title`` that is present, not ``null`` and not a string -> dropped;
 * ``annotations`` that is present, not ``null`` and not an object -> dropped (no hints = write-capable).
 
-Called from the two ``mcp-raw-annotations`` FORK ANCHORs in ``tools/mcp_tool_transport.py`` (the
+Called from the two ``mcp-raw-annotations`` FORK ANCHORs in ``tools/mcp/connection.py`` (the
 only ``ClientSession`` constructions in the MCP stack). Upstream candidate; no upstream hook exists.
 """
 
@@ -35,7 +35,7 @@ import logging
 from functools import lru_cache
 from typing import Any
 
-logger = logging.getLogger("tools.mcp_tool")
+logger = logging.getLogger("tools.mcp.client")
 
 # Wire key -> the value that makes the tool look least safe (MCP spec "Default" for each hint).
 _CONSERVATIVE_BOOL_HINTS = {

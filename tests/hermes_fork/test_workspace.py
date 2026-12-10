@@ -338,7 +338,7 @@ def test_anchor_flows_into_memory_provider_init_kwargs(monkeypatch, isolated):
 
     repo = _repo(isolated.work / "anchored")
     fake = SimpleNamespace(
-        session_id="sess-anchor", _session_db=None, _emit_warning=None, _emit_status=None,
+        session_id="sess-anchor", _session_db=None, _emit_warning=None, _emit_status=None, _emit_notice=None,
         session_cwd=str(repo), **{f"_{n}": None for n in _GATEWAY_IDENTITY_PARAMS},
     )
     monkeypatch.setattr(ws, "_load_mem_config", lambda: {"workspace_from_cwd": True})

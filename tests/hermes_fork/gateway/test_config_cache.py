@@ -302,17 +302,19 @@ def test_real_writeback_caller_uses_installed_raw_reader_and_saver(server):
     assert server._load_cfg_raw() == {"probe": {"items": ["written-through-caller"]}}
 
 
-def test_saver_stat_failure_keeps_legacy_signature_fallback(server, monkeypatch):
+def test_saver_stat_failure_refuses_the_save_and_keeps_the_file(server, monkeypatch):
+    # Upstream c9734013ca7 keys the save on a pre-write signature: a settings file that cannot be
+    # stat'ed refuses the save (fail closed) instead of the old write-then-drop-signature fallback.
     from hermes_cli import config_backend
 
-    signature = config_backend.config_version
+    before = server._active_config_path().read_bytes()
     with monkeypatch.context() as patch:
         patch.setattr(config_backend, "config_version",
                       lambda path: (_ for _ in ()).throw(OSError("synthetic stat failure")))
-        server._save_cfg({"probe": "saved"})
-        assert server._cfg_sig is None
-    assert server._load_cfg_raw() == {"probe": "saved"}
-    assert server._cfg_sig == signature(server._active_config_path())
+        with pytest.raises(RuntimeError, match="not saved"):
+            server._save_cfg({"probe": "saved"})
+    assert server._active_config_path().read_bytes() == before
+    assert server._load_cfg_raw() == {"probe": {"items": ["original"]}}
 
 
 def test_failed_read_refusal_happens_before_copying_its_fallback(server):

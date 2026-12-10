@@ -50,7 +50,7 @@ def test_mailbox_queued_work_blocks_without_running_parent(db):
 def test_legacy_mailbox_record_still_blocks(db):
     import json
 
-    from tools.bot_live_delivery import _root
+    from bots.live_delivery import _root
 
     root = _root(db.db_path.parent)
     root.mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,7 @@ def test_legacy_mailbox_record_still_blocks(db):
 
 def test_unreadable_legacy_mailbox_ticket_does_not_fail_the_guard(db):
     """Upstream deleted its bulk-scan reader (_scan_read); a corrupt ticket is skipped, not fatal."""
-    from tools.bot_live_delivery import _root
+    from bots.live_delivery import _root
 
     root = _root(db.db_path.parent)
     root.mkdir(parents=True, exist_ok=True)

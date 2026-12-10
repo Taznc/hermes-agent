@@ -101,7 +101,7 @@ def test_authority_original_waiter_terminal_receipt(tmp_path, outcome):
 
 @pytest.mark.parametrize("outcome", ["submitted", "cancelled", "timed_out"])
 def test_native_original_waiter_terminal_receipt(tmp_path, outcome):
-    from tools import clarify_gateway as source
+    from approval import clarify_gateway as source
     owner = OwnerBridge(Mailbox(tmp_path / "private" / "box.db"), SCOPE)
     source.register("native", "s", "Pick?", ["A", "B"])
     handle = owner.watch_native_clarify("native")

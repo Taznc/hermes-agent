@@ -230,7 +230,7 @@ class CLIStreamMixin:
     def _print_user_message_preview(self, user_input: str) -> None:
         """Render a user message using the normal chat scrollback style."""
         from cli import ChatConsole, _accent_hex, _cprint
-        from tools.process_registry_notifications import TimelineNotification
+        from agent.completion_notices.rendering import TimelineNotification
         if isinstance(user_input, TimelineNotification):
             from gateway.warning_notifications import render_notification
             render_notification(lambda: ChatConsole().print(f"[dim]◈ {_escape(user_input.display_text)}[/dim]"),
@@ -848,7 +848,9 @@ class CLIStreamMixin:
         from cli import logger
         try:
             from agent.display import capture_local_edit_snapshot
-            snapshot = capture_local_edit_snapshot(function_name, function_args)
+            # The turn's task id names its terminal backend; without one, no host snapshot.
+            task_id = getattr(getattr(self, "agent", None), "_current_task_id", None)
+            snapshot = capture_local_edit_snapshot(function_name, function_args, task_id=task_id)
             if snapshot is not None:
                 self._pending_edit_snapshots[tool_call_id] = snapshot
         except Exception:

@@ -35,8 +35,8 @@ def owner_for(tmp_path, delay=0):
 
 @pytest.fixture
 def approval_entry():
-    from tools import approval
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval import gate as approval
+    from approval.gateway_wait import _ApprovalEntry
     made = []
     def make(command, session="source", request_id="approval-exact"):
         entry = _ApprovalEntry({"request_id": request_id, "command": command, "description": "test"})
@@ -211,7 +211,7 @@ def test_destructive_approval_is_never_auto_settled(tmp_path, alerts, approval_e
 
 
 def test_clarify_answers_validated_then_applied(tmp_path, alerts):
-    from tools import clarify_gateway as clarify
+    from approval import clarify_gateway as clarify
     pending = clarify.register("cq", "source", "Which colour?", ["red", "blue"])
     owner = owner_for(tmp_path)
     try:
@@ -275,7 +275,7 @@ def test_mailbox_for_home_needs_switchboard_presenter_and_existing_mailbox(tmp_p
 def test_runtime_owner_escalates_gateway_approval_and_hub_answer_reaches_waiter(tmp_path, monkeypatch, alerts):
     from gateway.run_turn_runner import TurnRunner
     from hermes_fork.human_input_bridge.runtime import bind_agent, release_agent
-    from tools.approval_gateway_wait import _await_gateway_decision
+    from approval.gateway_wait import _await_gateway_decision
     monkeypatch.setattr("hermes_constants.get_hermes_home", lambda: tmp_path)
     agent = SimpleNamespace(session_id="sess-1")
     owner = bind_agent(agent, config={"fork": {"human_input_bridge": SB}})
@@ -302,7 +302,7 @@ def test_runtime_owner_escalates_gateway_approval_and_hub_answer_reaches_waiter(
         time.sleep(1.2)
         assert len(alerts) == 1
     finally:
-        from tools import approval
+        from approval import gate as approval
         approval.clear_session("sb-source")
         worker.join(5)
         release_agent(agent)
@@ -433,7 +433,7 @@ def test_object_answer_form_is_validated_like_bare_values(tmp_path, bad):
 
 
 def test_note_reaches_a_clarify_waiter_folded_into_the_text(tmp_path, alerts):
-    from tools import clarify_gateway as clarify
+    from approval import clarify_gateway as clarify
     pending = clarify.register("cn", "source", "Which colour?", ["red", "blue"])
     owner = owner_for(tmp_path)
     try:

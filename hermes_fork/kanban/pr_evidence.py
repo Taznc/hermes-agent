@@ -58,7 +58,7 @@ def task_repo(task):
 
 def evidence(conn, task, now):
     from hermes_cli import kanban_db as kb
-    from hermes_cli import kanban_db_dispatch as kbd
+    from hermes_cli import kanban_db_respawn_guard as kbd
     newest = None
     urls = []
     repo = task_repo(task)
@@ -88,7 +88,7 @@ def release(conn, task_id, guard_reason, *, dry_run):
     Other guards, failure counters, claim identity and review admission are untouched.
     Upstream None (including handoff and rate-limit bypass) remains authoritative.
     """
-    from hermes_cli import kanban_db_dispatch as kbd
+    from hermes_cli import kanban_db_respawn_guard as kbd
     if guard_reason != "active_pr":
         return guard_reason
     task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()

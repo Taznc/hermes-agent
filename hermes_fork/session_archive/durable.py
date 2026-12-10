@@ -13,7 +13,7 @@ def _async_blockers(conn, ids):
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='async_delegations'"
     ).fetchone():
         return []
-    from tools.async_delegation import _owner_liveness
+    from agent.subagents.background import _owner_liveness
 
     alive = _owner_liveness()
     rows = conn.execute(
@@ -41,7 +41,7 @@ def _process_blockers(db, home, ids):
     path = home / "processes.json"
     if not path.is_file():
         return []
-    from tools.process_registry import (
+    from terminal_backends.process_registry import (
         _CHECKPOINT_FIELDS,
         ProcessRegistry,
         ProcessSession,
@@ -77,7 +77,7 @@ def _scan_ticket(path):
     """One legacy mailbox ticket for the archive guard's directory scan, or None when it is unreadable or
     malformed: one bad ticket must not fail every archive check. Upstream deleted its own bulk-scan reader
     (``_scan_read``, e9f8551c239) with the mailbox helpers; this is the same tolerance, fork-owned."""
-    from tools.bot_live_delivery import _read, _ticket_shape_error
+    from bots.live_delivery import _read, _ticket_shape_error
 
     try:
         record = _read(path)
@@ -87,7 +87,7 @@ def _scan_ticket(path):
 
 
 def _mailbox_blockers(home, ids):
-    from tools.bot_live_delivery import _root
+    from bots.live_delivery import _root
 
     root = _root(home)
     if not root.is_dir():

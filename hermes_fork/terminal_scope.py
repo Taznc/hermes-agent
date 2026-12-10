@@ -9,8 +9,8 @@ a build) pushed that cgroup past ``memory.high`` with swap exhausted. The kernel
 health probes timed out until the reconciler restarted the unit. ``KillMode=process`` left the
 commands behind as "left-over process" orphans that kept charging the next incarnation.
 
-Upstream scopes background commands only for the supervised messaging gateway
-(``tools/process_registry._scope_argv``). Upstream tried the same for dashboard/serve and
+Upstream scopes background (``terminal_backends/process_registry._scope_argv``) and foreground
+(``terminal_backends/local._foreground_scope_argv``) commands only for the supervised messaging gateway. Upstream tried the same for dashboard/serve and
 reverted it (8ffb3c65500): serve never recovers the process checkpoint, so scoped survivors of a
 restart could not be listed, polled or killed. This module covers that case too.
 
@@ -77,7 +77,7 @@ _warned: set[str] = set()
 def _degraded(site: str, message: str) -> None:
     """Log a fall-back to the unscoped path: WARNING once per site and process, DEBUG after.
 
-    These paths rely on private ``tools.process_registry`` names. An upstream rename has to show
+    These paths rely on private ``terminal_backends.process_registry`` names. An upstream rename has to show
     in the log, not just quietly put commands back into the backend's cgroup."""
     key = f"{os.getpid()}:{site}"
     first = key not in _warned
@@ -132,7 +132,7 @@ def host_unit() -> Optional[str]:
     if not unit or not any(fnmatchcase(unit, pattern) for pattern in HOST_UNITS):
         return None
     try:
-        from tools.process_registry import _is_supervised_gateway_process
+        from terminal_backends.process_registry import _is_supervised_gateway_process
 
         if _is_supervised_gateway_process():
             return None  # upstream's own policy covers the gateway
@@ -159,7 +159,8 @@ def unit_name(unit: str, kind: str, suffix: str) -> str:
 
 def _scope_argv(unit: str, kind: str, suffix: str, argv: list[str]) -> Optional[tuple[str, list[str]]]:
     """(scope name, wrapped argv) via upstream's argv builder, or None when no scope is usable."""
-    from tools.process_registry import _systemd_run_user_scope_available, _systemd_scope_argv
+    from gateway.systemd_scope import _systemd_scope_argv
+    from terminal_backends.process_registry import _systemd_run_user_scope_available
 
     if not _systemd_run_user_scope_available():
         return None
@@ -185,7 +186,7 @@ def _runtime_dir_prefix() -> list[str]:
     is left alone: systemd-run does not need it, and the command keeps seeing it."""
     if os.environ.get("XDG_RUNTIME_DIR"):
         return []
-    from tools.process_registry import systemd_user_bus_env
+    from terminal_backends.process_registry import systemd_user_bus_env
 
     runtime_dir = systemd_user_bus_env().get("XDG_RUNTIME_DIR")
     env_bin = shutil.which("env") or "/usr/bin/env"
@@ -258,7 +259,7 @@ def reap_stale_scopes() -> list[str]:
     systemctl = shutil.which("systemctl")
     if not systemctl:
         return []
-    from tools.process_registry import systemd_user_bus_env
+    from terminal_backends.process_registry import systemd_user_bus_env
 
     env = systemd_user_bus_env()
     listed = subprocess.run(
@@ -319,7 +320,7 @@ def install() -> None:
 
 def _wrap_registry() -> None:
     """Wrap ``ProcessRegistry._scope_argv`` once (the class attribute survives fork)."""
-    from tools.process_registry import ProcessRegistry
+    from terminal_backends.process_registry import ProcessRegistry
 
     upstream = ProcessRegistry._scope_argv
     if getattr(upstream, "_fork_terminal_scope", False):

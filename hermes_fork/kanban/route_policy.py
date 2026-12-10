@@ -209,7 +209,7 @@ def delegation_backend_denial(config: dict) -> Optional[str]:
 def delegation_routes(config: dict, primary: Route) -> list[Route]:
     """Routes a ``delegate_task`` child of this worker could run on beyond *primary* and its fallbacks.
 
-    Mirrors ``tools.delegate_tool_config``: an unset ``delegation.model`` /
+    Mirrors ``agent.subagents.config``: an unset ``delegation.model`` /
     ``provider`` / ``reasoning_effort`` inherits the worker's own (already
     judged) value, so a child with nothing pinned adds no route. Anything pinned
     yields one ``delegation`` route; endpoint keys (``base_url``, ``api_key``,

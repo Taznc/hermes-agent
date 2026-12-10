@@ -420,7 +420,7 @@ describe('routeCall (pure)', () => {
     await routeCall('/board?board=*', ALL_BOARDS, vi.fn())
 
     const send = vi.fn(async (path: string, opts?: PluginRestOptions) => ({
-      results: ((opts?.body as { ids: string[] }).ids ?? []).map(id => ({ id, ok: true, path }))
+      results: ((opts?.body as { ids?: string[] } | undefined)?.ids ?? []).map(id => ({ id, ok: true, path }))
     }))
 
     const reply = (await routeCall('/tasks/bulk?board=*', ALL_BOARDS, send, {

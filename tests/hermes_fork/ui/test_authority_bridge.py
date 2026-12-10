@@ -16,7 +16,7 @@ import pytest
 from gateway import local_desktop_ui, session_server_requests
 from hermes_fork.ui.bridge import PluginUI
 from tools import desktop_ui
-from tools.process_registry import process_registry
+from terminal_backends.process_registry import process_registry
 
 
 class _Viewer:

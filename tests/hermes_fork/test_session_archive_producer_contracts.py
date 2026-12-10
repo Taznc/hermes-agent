@@ -13,8 +13,8 @@ from tests.hermes_fork.archive_store import ArchiveStore
     "kind", ["empty", "owned", "unrelated", "foreign", "completed"]
 )
 def test_real_checkpoint_producer_archive_contract(tmp_path, monkeypatch, kind):
-    from tools import process_registry as processes
-    from tools.process_registry import ProcessRegistry, ProcessSession
+    from terminal_backends import process_registry as processes
+    from terminal_backends.process_registry import ProcessRegistry, ProcessSession
 
     writer = ProcessRegistry()
     reader = ProcessRegistry()
@@ -54,7 +54,7 @@ def test_real_checkpoint_producer_archive_contract(tmp_path, monkeypatch, kind):
 
 
 def test_real_async_registration_blocks_before_persistence(tmp_path, monkeypatch):
-    from tools import async_delegation as work
+    from agent.subagents import background as work
 
     db = ArchiveStore(tmp_path)
     db.create_session("parent", "desktop")

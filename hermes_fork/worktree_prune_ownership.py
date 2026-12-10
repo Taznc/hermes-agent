@@ -18,7 +18,7 @@ tree with every guard passing). This module adds ownership on top of upstream's 
   predicate in :mod:`hermes_fork.worktree_pr_merged` (a merged PR counts only at the tree's HEAD).
 
 Wiring (anchor ``worktree-prune-ownership``): ``hermes_cli/worktree_ops.py`` calls :func:`install`
-as its last statement; ``tools/subagent_worktree.py`` calls :func:`mark_created_worktree`. The
+as its last statement; ``agent/subagents/worktree.py`` calls :func:`mark_created_worktree`. The
 replaced upstream bodies are pinned by hash in ``tests/hermes_fork/test_worktree_prune_ownership.py``.
 """
 
@@ -232,17 +232,17 @@ def reap_prune_verdicts(repo_root: str, verdicts: list, stale_work_cutoff: float
                 continue
             if branch and verdict == "reap-keep-branch":
                 kept_branches.add(branch)
-            elif branch:
-                # Unattended sweep: the repository's reference-transaction hook must not run.
-                ops._git(["branch", "-D", branch], repo_root,
-                         stdin=subprocess.DEVNULL, env=ops.noninteractive_git_env())
+            elif branch and (guarded := ops.workspace_git(repo_root)) is not None:
+                git, env = guarded
+                # Unattended sweep: the repository's reference-transaction hooks must not run.
+                ops._git(["branch", "-D", branch], repo_root, stdin=subprocess.DEVNULL, env=env, executable=git)
             logger.debug("Pruned stale worktree: %s (force=%s)", entry.name, force)
         except Exception as e:
             logger.debug("Failed to prune worktree %s: %s", entry.name, e)
     return preserved_stale, kept_branches
 
 
-def prune_orphaned_branches(repo_root: str, protect: Optional[set] = None) -> None:
+def prune_orphaned_branches(repo_root: str, protect: Optional[set] = None, max_age_hours: int = 24) -> None:
     """Replaces ``_prune_orphaned_branches`` with a no-op. An orphan branch has no checkout/admin
     marker left to establish its creator; prefix-only deletion could destroy a hand-managed branch.
     Orphan cleanup is left to an explicit, user-reviewed command."""

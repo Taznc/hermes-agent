@@ -264,7 +264,7 @@ def test_setup_worktree_marks_ownership(git_repo):
 
 
 def test_subagent_worktree_marks_ownership(git_repo):
-    from tools.subagent_worktree import create_subagent_worktree
+    from agent.subagents.worktree import create_subagent_worktree
     info = create_subagent_worktree(str(git_repo), "abc123")
     assert info is not None
     assert prune.is_prune_owned_worktree(info["path"], info["branch"])
