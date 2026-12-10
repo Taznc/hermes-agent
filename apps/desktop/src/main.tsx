@@ -32,6 +32,8 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 
 import App from './app'
+import { scheduleTerminalWorkspacePreload } from './app/right-sidebar/terminal/persistent'
+import { startTerminalFontPrewarm } from './app/right-sidebar/terminal/terminal-font'
 import { installTitlebarBandProperty } from './app/shell/use-touch-titlebar'
 import { RootErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
@@ -40,6 +42,8 @@ import { installForkMobileWebapp } from './fork/mobile-webapp' // FORK ANCHOR: m
 import { registerForkLocaleOverlay } from './i18n/fork/overlay' // FORK ANCHOR: i18n-fork-overlay
 import { ProfileI18nProvider as I18nProvider } from './i18n/profile-provider'
 import { installClipboardShim } from './lib/clipboard'
+import { listenForCloudSignIn } from './lib/cloud-signin'
+import { installImeEscapeGuard } from './lib/ime'
 import { installPortalBootAttributes } from './lib/portal-boot'
 import { queryClient } from './lib/query-client'
 import { installRendererAnimationPauseState } from './lib/renderer-loop-pause'
@@ -50,6 +54,7 @@ import { installBrowserTabTitle } from './store/browser-tab-title'
 import { installShellAttribute } from './store/shell-variant'
 import { installSidebarSnapshotBoot } from './store/sidebar-snapshot'
 import { installVisitorAccess } from './store/visitor-access'
+import { redialAfterNousSignIn } from './store/window-machine-redial'
 import { isAuxiliaryWindow } from './store/windows'
 import { ThemeProvider } from './themes/context'
 
@@ -57,6 +62,12 @@ installClipboardShim()
 // >>> FORK ANCHOR: i18n-fork-overlay <<< (fork-only strings layered over the bundled catalogs)
 registerForkLocaleOverlay()
 installForkMobileWebapp() // FORK ANCHOR: mobile-webapp (iOS Safari fixes; browser host only)
+// Desktop and the Webapp: a Cloud machine's refused Nous login, met by a request the user made,
+// shows the one sign-in prompt.
+listenForCloudSignIn(refused => void redialAfterNousSignIn(refused))
+// Before any component mounts its own keydown listener: an IME's Escape cancels
+// the conversion and must not also close the dialog or menu being typed into.
+installImeEscapeGuard()
 // Chromium serializes selection copies (Cmd+C, right-click Copy) with the
 // theme's computed colors inlined; without this guard a dark-theme selection
 // pastes as near-white text into light-background targets.
@@ -125,6 +136,8 @@ if (winParam === 'overlay') {
   // main window's visibility state to :root so decorative infinite
   // animations stop producing frames when nobody can see them.
   installRendererAnimationPauseState()
+  startTerminalFontPrewarm()
+  scheduleTerminalWorkspacePreload()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

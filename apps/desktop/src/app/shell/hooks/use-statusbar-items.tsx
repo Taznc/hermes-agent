@@ -1,8 +1,9 @@
-import { gaugeTitle } from '@hermes/shared'
+import { gaugeTitle, type ModelOptionsResult } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router'
 
+import { $apiRequestScope } from '@/api/client'
 import { ConnectionSwitcher } from '@/app/chat/sidebar/connection-switcher'
 import { ProfileSwitcher } from '@/app/chat/sidebar/profile-dropdown-switcher'
 import type { CommandCenterSection } from '@/app/command-center'
@@ -20,8 +21,9 @@ import { $paneVisible } from '@/components/pane-shell/tree/store'
 import { Badge } from '@/components/ui/badge'
 import { Codicon } from '@/components/ui/codicon'
 import { GlyphSpinner } from '@/components/ui/glyph-spinner'
+import type { DesktopUpdateStatus } from '@/global'
 import { useMemoizedStatusBarGatewayHealth } from '@/fork/statusbar-gateway-health' // >>> FORK ANCHOR: statusbar-health-memo <<<
-import { useI18n } from '@/i18n'
+import { type Translations, useI18n } from '@/i18n'
 import {
   Activity,
   AlertCircle,
@@ -34,6 +36,9 @@ import {
   Terminal,
   Zap
 } from '@/lib/icons'
+import { modelOptionsQueryKey } from '@/lib/model-options'
+import { planGaugeFromPlanUsage } from '@/lib/plan-gauge'
+import { queryClient } from '@/lib/query-client'
 import { type RuntimeReadinessResult } from '@/lib/runtime-readiness'
 import { resolveSessionTimerSince } from '@/lib/session-timer-since'
 import { cacheHitLabel, contextBarLabel, LiveDuration, tokensPerSecondLabel, usageContextLabel } from '@/lib/statusbar'
@@ -75,10 +80,14 @@ import { $gatewayRestarting } from '@/store/system-actions'
 import {
   $backendUpdateApply,
   $backendUpdateStatus,
+  $backendUpdateStatusScope,
   $desktopVersion,
+  $desktopVersionScope,
   $updateApply,
   $updateStatus,
-  openUpdateOverlayFor
+  backendStatusScopeKey,
+  openUpdateOverlayFor,
+  versionScopeKey
 } from '@/store/updates'
 import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
 
@@ -86,6 +95,10 @@ import { CRON_ROUTE, SETTINGS_ROUTE, WEBHOOKS_ROUTE } from '../../routes'
 import { STATUSBAR_WAITING, type StatusbarItem } from '../statusbar-controls'
 
 const EMPTY_USAGE: UsageStats = { calls: 0, input: 0, output: 0, total: 0 }
+
+// Re-renders the bar when a cached query changes. The gauge reader below is
+// cache-only: it never starts a fetch.
+const subscribeQueryCache = (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(onStoreChange)
 
 interface StatusbarItemsOptions {
   agentsOpen: boolean
@@ -126,6 +139,71 @@ function versionItem(
     toggleLabel,
     variant: 'action'
   }
+}
+
+/** First non-sentinel version string across fallback sources (`status`, update check, `/api/health`). */
+function firstKnownVersion(...candidates: readonly (null | string | undefined)[]): string | undefined {
+  return candidates.find((value): value is string => Boolean(value && value !== 'unknown'))
+}
+
+interface BackendVersionItemInput {
+  applyApplying: boolean
+  applyMessage: string
+  applyStage: string
+  cloudOwnsBackend: boolean
+  connectionMode: string | undefined
+  copy: Translations['shell']['statusbar']
+  desktopBackendVersion: string | undefined
+  rollbackBody: (version: string) => string
+  status: DesktopUpdateStatus | null
+  statusVersion: string | undefined
+  waitCopy: Translations['updates']['wait']
+  waitingCount: number
+  waitingForIdle: boolean
+}
+
+/** Build the remote-mode backend version/update/waiting statusbar item. */
+function buildBackendVersionItem({
+  applyApplying,
+  applyMessage,
+  applyStage,
+  cloudOwnsBackend,
+  connectionMode,
+  copy,
+  desktopBackendVersion,
+  rollbackBody,
+  status,
+  statusVersion,
+  waitCopy,
+  waitingCount,
+  waitingForIdle
+}: BackendVersionItemInput): StatusbarItem | null {
+  // Hermes Cloud updates its agents itself: no backend pill, as outside remote mode.
+  if (connectionMode !== 'remote' || cloudOwnsBackend) {
+    return null
+  }
+
+  const restarting = applyStage === 'restart'
+  const applying = applyApplying || restarting
+  const waitingHint = waitingForIdle ? waitCopy.pillHint(waitingCount) : undefined
+  const waitingTooltip = waitingForIdle ? waitCopy.pillTooltip(Math.max(1, waitingCount)) : undefined
+
+  const resolved = resolveVersionStatus({
+    applying,
+    applyMessage,
+    behind: status?.behind ?? 0,
+    copy,
+    remote: true,
+    restarting,
+    rollback: rollbackSentence(status, rollbackBody),
+    target: 'backend',
+    updateAvailable: status?.updateAvailable,
+    version: firstKnownVersion(statusVersion, status?.currentVersion, desktopBackendVersion),
+    waitingHint,
+    waitingTooltip
+  })
+
+  return versionItem('backend', resolved, applying, copy.toggleBackendVersion)
 }
 
 /** The free model a trial runs on, named on the Sign in chip; null for a guest without the trial. */
@@ -215,12 +293,15 @@ export function useStatusbarItems({
   // and comes back when the setup ends.
   const freeTierSignInOpen = useStore($freeTierSignInOpen)
   const trialModel = freeTierTrialModel(freeTier)
+  const apiRequestScope = useStore($apiRequestScope)
   const updateStatus = useStore($updateStatus)
   const updateApply = useStore($updateApply)
   const backendUpdateStatus = useStore($backendUpdateStatus)
+  const backendUpdateStatusScope = useStore($backendUpdateStatusScope)
   const backendUpdateApply = useStore($backendUpdateApply)
   const backendUpdateWait = useStore($backendUpdateWait)
   const desktopVersion = useStore($desktopVersion)
+  const desktopVersionScope = useStore($desktopVersionScope)
   const connection = useStore($connection)
   const cloudOwnsUpdates = useStore($cloudOwnsUpdates)
 
@@ -378,7 +459,20 @@ export function useStatusbarItems({
   // Both ride the same usage payload the context meter does (session.usage
   // ticks mid-turn, message.complete after) — no extra RPC, no polling.
   const cacheHit = cacheHitLabel(currentUsage)
-  const planGauge = currentUsage.plan_gauge
+  // A resumed/idle chat has no reply headers in this gateway process yet, so
+  // its usage payload carries no plan gauge until the first turn. The composer
+  // already cached this session's model catalog — with the account's window
+  // gauges on a Nous usage-window plan — so read that cache (never fetch) and
+  // fall back to it; the right-click menu's Plan usage row follows the same
+  // gauge, so it does not silently disappear while the chat sits idle.
+  const cachedModelOptions = useSyncExternalStore(subscribeQueryCache, () =>
+    queryClient.getQueryData<ModelOptionsResult>(modelOptionsQueryKey(activeGatewayProfile, activeSessionId))
+  )
+  const accountPlanGauge = useMemo(
+    () => planGaugeFromPlanUsage(cachedModelOptions?.providers.find(provider => provider.slug === 'nous')?.plan_usage),
+    [cachedModelOptions]
+  )
+  const planGauge = currentUsage.plan_gauge ?? accountPlanGauge
   const planUsed = planGauge ? Math.min(1, Math.max(0, planGauge.used_bp / 10_000)) : 0
   const tokensPerSecond = tokensPerSecondLabel(currentUsage)
 
@@ -448,7 +542,7 @@ export function useStatusbarItems({
   const gatewayClassName = inferenceReady
     ? undefined
     : gatewayDegraded
-      ? 'text-amber-600 hover:text-amber-600'
+      ? 'text-ds-warning hover:text-ds-warning'
       : 'text-destructive hover:text-destructive'
 
   const rollbackBody = t.settings.about.channel.rollbackBody
@@ -487,50 +581,46 @@ export function useStatusbarItems({
     rollbackBody
   ])
 
-  const backendVersionItem = useMemo<StatusbarItem | null>(() => {
-    // Hermes Cloud updates its agents itself: no backend pill, as outside remote mode.
-    if (connection?.mode !== 'remote' || cloudOwnsUpdates.backend) {
-      return null
-    }
-
-    const applying = backendUpdateApply.applying || backendUpdateApply.stage === 'restart'
-    const waitingCount = backendUpdateWait.activeWork.length
-    const waitingHint = backendUpdateWait.waitingForIdle ? t.updates.wait.pillHint(waitingCount) : undefined
-
-    const waitingTooltip = backendUpdateWait.waitingForIdle
-      ? t.updates.wait.pillTooltip(Math.max(1, waitingCount))
-      : undefined
-
-    const status = resolveVersionStatus({
-      applying,
-      applyMessage: backendUpdateApply.message,
-      behind: backendUpdateStatus?.behind ?? 0,
+  const backendVersionItem = useMemo<StatusbarItem | null>(
+    () =>
+      buildBackendVersionItem({
+        applyApplying: backendUpdateApply.applying,
+        applyMessage: backendUpdateApply.message,
+        applyStage: backendUpdateApply.stage,
+        cloudOwnsBackend: cloudOwnsUpdates.backend,
+        connectionMode: connection?.mode,
+        copy,
+        desktopBackendVersion:
+          desktopVersionScope === versionScopeKey(connection, apiRequestScope)
+            ? desktopVersion?.backendVersion
+            : undefined,
+        rollbackBody,
+        status:
+          backendUpdateStatusScope === backendStatusScopeKey(connection, apiRequestScope) ? backendUpdateStatus : null,
+        statusVersion: statusSnapshot?.version,
+        waitCopy: t.updates.wait,
+        waitingCount: backendUpdateWait.activeWork.length,
+        waitingForIdle: backendUpdateWait.waitingForIdle
+      }),
+    [
+      apiRequestScope,
+      cloudOwnsUpdates.backend,
+      connection,
+      desktopVersion?.backendVersion,
+      desktopVersionScope,
+      statusSnapshot?.version,
+      backendUpdateStatus,
+      backendUpdateStatusScope,
+      rollbackBody,
+      backendUpdateApply.applying,
+      backendUpdateApply.message,
+      backendUpdateApply.stage,
+      backendUpdateWait.activeWork.length,
+      backendUpdateWait.waitingForIdle,
       copy,
-      remote: true,
-      restarting: backendUpdateApply.stage === 'restart',
-      rollback: rollbackSentence(backendUpdateStatus, rollbackBody),
-      target: 'backend',
-      updateAvailable: backendUpdateStatus?.updateAvailable,
-      version: statusSnapshot?.version,
-      waitingHint,
-      waitingTooltip
-    })
-
-    return versionItem('backend', status, applying, copy.toggleBackendVersion)
-  }, [
-    cloudOwnsUpdates.backend,
-    connection?.mode,
-    statusSnapshot?.version,
-    backendUpdateStatus,
-    rollbackBody,
-    backendUpdateApply.applying,
-    backendUpdateApply.message,
-    backendUpdateApply.stage,
-    backendUpdateWait.activeWork.length,
-    backendUpdateWait.waitingForIdle,
-    copy,
-    t.updates.wait
-  ])
+      t.updates.wait
+    ]
+  )
 
   const showLegacySelectors = sessionsShowing && !simplifiedAgents
 
@@ -742,9 +832,9 @@ export function useStatusbarItems({
         // Window plans only: today's allowance (else the one that binds) at a glance; opens Billing.
         className:
           planUsed >= 0.8
-            ? 'text-red-600 dark:text-red-400'
+            ? 'text-ds-danger'
             : planUsed >= 0.5
-              ? 'text-amber-600 dark:text-amber-400'
+              ? 'text-ds-warning'
               : undefined,
         hidden: !planGauge,
         icon: <Activity className="size-3" />,
@@ -758,7 +848,7 @@ export function useStatusbarItems({
         to: `${SETTINGS_ROUTE}?tab=billing`,
         // Listed in the bar's show/hide menu only for window plans; everyone else never sees the entry.
         toggleLabel: planGauge ? copy.togglePlanUsage : undefined,
-        variant: 'link'
+        variant: 'action'
       },
       systemResourcesItem,
       {

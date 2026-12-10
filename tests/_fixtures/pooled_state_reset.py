@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import queue
 import ssl
 import sys
 import types
@@ -112,7 +113,9 @@ def _reset_web_server() -> None:
         state_dict = getattr(getattr(app, "state", None), "_state", None)
         if isinstance(state_dict, dict):
             state_dict.clear()
-        for attr in ("_SSH_OWNER_NONCE", "_SSH_RUNTIME_PURELIB", "_SSH_RUNTIME_MARKER"):
+        # ``_LAST_GATEWAY_RESTART``: a file's fake restart child (no ``poll()``) would answer the next
+        # file's restart-failure reads and coalesce its restarts.
+        for attr in ("_SSH_OWNER_NONCE", "_SSH_RUNTIME_PURELIB", "_SSH_RUNTIME_MARKER", "_LAST_GATEWAY_RESTART"):
             if hasattr(ws, attr):
                 setattr(ws, attr, None)
     da = sys.modules.get("hermes_cli.dashboard_auth")
@@ -303,6 +306,11 @@ def _reset_plugins_and_persistence() -> None:
     hc = sys.modules.get("hermes_constants")
     if hc is not None and hasattr(hc, "_scratch_pruned_roots"):
         hc._scratch_pruned_roots = EVERY_SCRATCH_ROOT_PRUNED
+    pc = sys.modules.get("hermes_cli.plugin_catalog")
+    if pc is not None and hasattr(pc, "_live_fetch_failed_until"):
+        # The test network fence fails every real live-catalog fetch, and the failure is remembered
+        # for 60 s: the next file would read "catalog unreachable" from a fetch it never made.
+        pc._live_fetch_failed_until = 0.0
 
 
 def _reset_relay_and_pools() -> None:
@@ -333,6 +341,14 @@ def _reset_relay_and_pools() -> None:
             rpc_disp = sys.modules.get("tui_gateway.rpc_dispatch")
             if rpc_disp is not None and hasattr(rpc_disp, "_pool"):
                 rpc_disp._pool = new_pool
+    bg = sys.modules.get("agent.subagents.background")
+    if bg is not None and getattr(getattr(bg, "_executor", None), "_shutdown", False):
+        # A test that joined its worker with ``_executor.shutdown()`` and kept the global would get
+        # every later background dispatch (delegate_task, cronjob run) rejected; the next dispatch
+        # builds a fresh executor, as in a solo process.
+        with bg._executor_lock:
+            bg._executor = None
+            bg._executor_max_workers = 0
     reg_mod = sys.modules.get("tools.registry")
     if reg_mod is not None and callable(getattr(reg_mod, "invalidate_check_fn_cache", None)):
         # Module-level verdicts, incl. the 60 s last-good grace: a True one file's real plugin
@@ -344,6 +360,19 @@ def _reset_relay_and_pools() -> None:
         cwds = getattr(tt, "_session_cwd", None)
         if isinstance(cwds, dict):
             cwds.clear()
+        # A live env a real agent turn left under the shared "default" container key names the
+        # backend for every later task (over TERMINAL_ENV and the task's own env). Cleared in place:
+        # test modules hold the dicts by from-import.
+        for name in ("_active_environments", "_last_activity"):
+            envs = getattr(tt, name, None)
+            if isinstance(envs, dict):
+                envs.clear()
+    ft = sys.modules.get("tools.file_tools")
+    if ft is not None:
+        # The file-ops wrapper cached for those envs outlives them: the next file's first file tool call
+        # finds it orphaned and "rescues" its cwd (a directory of the previous file's tmp_path, often
+        # deleted) into its own session record, so its commands run there.
+        ft.clear_file_ops_cache()
 
 
 def _reset_approval_state() -> None:
@@ -398,6 +427,19 @@ def _reset_retirement_and_receipts() -> None:
     except OSError:
         if os.path.isdir(_INITIAL_CWD):
             os.chdir(_INITIAL_CWD)
+
+
+def _reset_completion_queue() -> None:
+    """Start the next file on an empty ``process_registry.completion_queue``, as a solo process does.
+
+    Background delegations, cron ``run`` dispatches and watched processes push their completion
+    events onto this process-wide queue; most tests that dispatch one never drain it, so the next
+    file's ``completion_queue.empty()`` assertions read another file's events.
+    """
+    pr = sys.modules.get("terminal_backends.process_registry")
+    registry = getattr(pr, "process_registry", None) if pr is not None else None
+    if registry is not None:
+        registry.completion_queue = queue.Queue()
 
 
 def _reset_update_attempt() -> None:
@@ -467,6 +509,19 @@ def _reset_contextvars() -> None:
         session_context._session_context_engaged = False
 
 
+def _reset_speech_interrupt_latch() -> None:
+    """Drop a barge-in latch a test set but no turn consumed.
+
+    ``speech.synthesis.streaming`` keeps one process-wide "the user interrupted the spoken reply"
+    latch (120 s TTL) that the next submitted turn takes and prepends as a model note. A test that
+    latches it (``prompt.submit`` with ``interrupted``, a TTS cut, a listener trip) without running
+    a turn leaves it set, and the next file's first turn sees ``[Note: ...]`` before its prompt.
+    """
+    streaming = sys.modules.get("speech.synthesis.streaming")
+    if streaming is not None:
+        streaming._interrupted_at = None
+
+
 def reset_test_state_after_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> None:
     """Reset leaked process singletons after *item*'s fixtures have torn down."""
     is_e2e = "e2e" in item.path.parts
@@ -477,6 +532,7 @@ def reset_test_state_after_teardown(item: pytest.Item, nextitem: pytest.Item | N
     _reset_version_info(is_e2e)
     _reset_i18n()
     _reset_update_attempt()
+    _reset_speech_interrupt_latch()
     if crossing_file:
         for env_key in _LEAKED_ENV_VARS_TO_CLEAR:
             os.environ.pop(env_key, None)
@@ -486,5 +542,6 @@ def reset_test_state_after_teardown(item: pytest.Item, nextitem: pytest.Item | N
         _reset_relay_and_pools()
         _reset_approval_state()
         _reset_retirement_and_receipts()
+        _reset_completion_queue()
         _reset_contextvars()
         _reset_truststore_injection()
