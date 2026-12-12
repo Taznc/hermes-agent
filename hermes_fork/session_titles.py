@@ -11,7 +11,11 @@ the user wants DONE" prompt spends them on a verb. Two anchors in ``agent/title_
 
 Importing this module has no side effects (title_generator imports it at load).
 """
+import logging
+
 from hermes_fork.config import title_max_words
+
+logger = logging.getLogger(__name__)
 
 # Must stay the case-folded agent.title_generator._PROVISIONAL_GREETING_TITLE: the greeting path
 # persists that exact model reply as a placeholder, so it is shown but never echo-rejected.
@@ -71,9 +75,22 @@ def title_source_kwargs(run_params, prompt):
     ``tui_gateway/prompt_turn.py``. Empty or non-text prompts (image-only) keep upstream's
     behaviour, because an empty ``title_user_message`` would suppress titling.
     """
-    if "title_user_message" not in run_params or not isinstance(prompt, str) or not prompt.strip():
+    if "title_user_message" not in run_params:
+        _log_source("skipped: run_conversation has no title_user_message parameter", prompt)
         return {}
+    if not isinstance(prompt, str) or not prompt.strip():
+        _log_source("skipped: no typed text (upstream titling)", prompt)
+        return {}
+    _log_source("typed text", prompt)
     return {"title_user_message": prompt}
+
+
+def _log_source(decision, prompt):
+    """One INFO line per turn naming the title source, so a live note-derived title can be traced
+    to this anchor (applied vs skipped) without a debugger. Logs only the length and a short head."""
+    head = " ".join(prompt.split())[:40] if isinstance(prompt, str) else type(prompt).__name__
+    logger.info("session title source: %s (chars=%s head=%r)",
+                decision, len(prompt) if isinstance(prompt, str) else "-", head)
 
 
 def _title_config():

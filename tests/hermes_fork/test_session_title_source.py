@@ -27,6 +27,20 @@ def test_empty_or_non_text_prompt_keeps_upstream_titling():
         assert title_source_kwargs(RUN_PARAMS, prompt) == {}
 
 
+def test_each_decision_is_logged_for_live_diagnosis(caplog):
+    """A live note-derived title must be traceable to applied vs skipped from agent.log alone."""
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="hermes_fork.session_titles"):
+        title_source_kwargs(RUN_PARAMS, "Is switchboard up to date?")
+        title_source_kwargs({"conversation_history": None}, "hello")
+        title_source_kwargs(RUN_PARAMS, "")
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines[0].startswith("session title source: typed text (chars=26 head='Is switchboard")
+    assert "skipped: run_conversation has no title_user_message parameter" in lines[1]
+    assert "skipped: no typed text" in lines[2]
+
+
 def test_prompt_submit_titles_from_typed_text_while_the_model_gets_the_note(monkeypatch, tmp_path):
     """End to end through ``_run_prompt_submit``: the anchor is wired at the real call site."""
     from tests.tui_gateway import test_tui_gateway_server as srv_tests
