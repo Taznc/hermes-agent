@@ -13,7 +13,7 @@ import subprocess
 import types
 
 from hermes_fork import process_identity as pid_mod
-from tests.tui_gateway.test_prompt_accept_logging import (  # noqa: F401 - fixtures
+from tests.tui_gateway.test_prompt_accept_logging import (
     _records,
     _session,
     turn_env,
@@ -31,7 +31,7 @@ def test_release_tree_is_named_by_its_directory(tmp_path):
 def test_checkout_falls_back_to_head_sha(tmp_path):
     repo = tmp_path / "hermes-agent-next"
     repo.mkdir()
-    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,  # noqa: E731
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
                                     capture_output=True, text=True).stdout.strip()
     run("init", "-q", "-b", "dev")
     run("-c", "user.email=t@example.invalid", "-c", "user.name=t",
