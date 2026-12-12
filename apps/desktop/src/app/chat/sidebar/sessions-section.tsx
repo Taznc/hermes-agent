@@ -7,6 +7,7 @@ import { type NewSessionSplitHandler, startNewSessionDrag } from '@/app/chat/new
 import { SidebarPanelLabel } from '@/app/shell/sidebar-label'
 import { DisclosureCaret } from '@/components/ui/disclosure-caret'
 import { SidebarGroup, SidebarGroupContent } from '@/components/ui/sidebar'
+// >>> FORK ANCHOR: sidebar-filter-status <<<
 import { $sessionDotStateById, hasLiveTurn } from '@/fork/sidebar-groups'
 import type { HermesGitWorktree } from '@/global'
 import type { SessionInfo } from '@/hermes'
