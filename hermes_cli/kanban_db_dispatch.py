@@ -2655,6 +2655,10 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     # cgroup before startup; otherwise restarting the service kills the worker
     # that is performing the handoff.
     cmd = _restart_safe_worker_argv(task, cmd)
+    # >>> FORK ANCHOR: worker-slice <<<
+    from hermes_fork.kanban.worker_slice import place_in_slice
+    cmd = place_in_slice(cmd)
+    # <<< FORK ANCHOR >>>
     from gateway.systemd_scope import systemd_user_bus_env
     env = systemd_user_bus_env(env)
     log_f = _open_worker_log(task, board)

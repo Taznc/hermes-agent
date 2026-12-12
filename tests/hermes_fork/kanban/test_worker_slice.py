@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from hermes_fork.kanban.worker_slice import place_in_slice, with_slice
-from tools.process_registry import _systemd_scope_argv
+from gateway.systemd_scope import _systemd_scope_argv
 
 SLICE = "hermes-workers.slice"
 WORKER = [sys.executable, "-P", "-m", "hermes_cli.kanban_worker_client"]
@@ -89,6 +89,66 @@ def test_never_double_wraps_or_overrides_an_existing_slice():
 ])
 def test_non_scope_launches_pass_through(argv):
     assert with_slice(argv, SLICE) == argv
+
+
+def _spawned_argv(monkeypatch, tmp_path, config_body: str, scoped: bool) -> list[str]:
+    """argv ``_default_spawn`` hands to Popen; *scoped* simulates a managed-gateway dispatcher."""
+    import subprocess
+
+    from hermes_cli import kanban_db as kb
+    from hermes_cli import kanban_db_dispatch as kbd
+
+    home = tmp_path / ".hermes"
+    (home / "profiles" / "elias").mkdir(parents=True)
+    (home / "config.yaml").write_text(config_body, encoding="utf-8")
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    if scoped:
+        monkeypatch.setattr(kbd, "_restart_safe_worker_argv", lambda task, cmd: _systemd_scope_argv(
+            "/usr/bin/systemd-run", f"hermes-worker-kanban-{task.id}-run-{task.current_run_id}", *cmd))
+    else:  # in-process dispatch (no managed gateway), independent of the host running the test
+        monkeypatch.setattr(kbd, "_restart_safe_worker_argv", lambda task, cmd: cmd)
+    captured: list[list[str]] = []
+
+    class FakeProc:
+        pid = 4242
+
+    def fake_popen(cmd, *args, **kwargs):
+        captured.append(list(cmd))
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    task = kb.Task(
+        id="t_slice", title="slice", body=None, assignee="elias", status="running", priority=0,
+        created_by="test", created_at=1, started_at=None, completed_at=None, workspace_kind="dir",
+        workspace_path=None, claim_lock="lock", claim_expires=None, tenant=None, current_run_id=7,
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(exist_ok=True)
+    kbd._default_spawn(task, str(workspace))
+    return captured[0]
+
+
+@pytest.mark.parametrize("scoped", [True, False])
+def test_spawn_site_unset_slice_leaves_worker_argv_unchanged(monkeypatch, tmp_path, scoped):
+    argv = _spawned_argv(monkeypatch, tmp_path, "{}\n", scoped)
+    assert not any(a.startswith("--slice") for a in argv)
+    assert "TimeoutStopSec=30s" not in argv
+    assert (argv[:3] == ["/usr/bin/systemd-run", "--user", "--scope"]) is scoped
+
+
+def test_spawn_site_puts_a_scoped_worker_in_the_configured_slice(monkeypatch, tmp_path):
+    argv = _spawned_argv(monkeypatch, tmp_path, f"kanban:\n  worker_slice: {SLICE}\n", scoped=True)
+    assert argv[:6] == [
+        "/usr/bin/systemd-run", "--user", "--scope",
+        f"--slice={SLICE}", "--property", "TimeoutStopSec=30s",
+    ]
+    assert argv[-3:] == ["-P", "-m", "hermes_cli.kanban_worker_client"]
+
+
+def test_spawn_site_leaves_an_unscoped_worker_alone_even_with_a_slice(monkeypatch, tmp_path):
+    argv = _spawned_argv(monkeypatch, tmp_path, f"kanban:\n  worker_slice: {SLICE}\n", scoped=False)
+    assert not any(a.startswith("--slice") for a in argv)
+    assert argv[-3:] == ["-P", "-m", "hermes_cli.kanban_worker_client"]
 
 
 def test_a_worker_arg_named_slice_does_not_count_as_pinned():

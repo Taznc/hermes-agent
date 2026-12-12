@@ -1,7 +1,7 @@
 """Place restart-safe Kanban worker scopes in a configured systemd slice (tier T1, see FORK.md).
 
 Upstream wraps every managed Kanban worker in ``systemd-run --user --scope`` with a
-per-scope ``MemoryMax`` (``tools.process_registry._systemd_scope_argv``). Without a
+per-scope ``MemoryMax`` (``gateway.systemd_scope._systemd_scope_argv``). Without a
 ``--slice`` those scopes land in the user manager's ``app.slice``, so nothing bounds the
 pool as a whole. The infra repo's Ansible role ``hermes`` (Taznc/hermes-dev-infrastructure)
 ships ``~/.config/systemd/user/hermes-workers.slice`` with the aggregate
@@ -18,7 +18,7 @@ ships ``~/.config/systemd/user/hermes-workers.slice`` with the aggregate
   (no managed gateway) and any other launcher pass through unchanged. It never adds a
   second scope, and leaves an argv that already names a slice alone.
 
-``tools/process_registry.py`` is deliberately not edited: terminal and cron share that
+``gateway/systemd_scope.py`` is deliberately not edited: terminal and cron share that
 wrapper, and only Kanban workers belong in this slice.
 
 Called from exactly one site: the ``worker-slice`` FORK ANCHOR in
