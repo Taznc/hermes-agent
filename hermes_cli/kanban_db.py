@@ -4154,7 +4154,7 @@ from hermes_cli.kanban_db_boards import (
     write_board_metadata,
 )
 # >>> FORK ANCHOR: board-inventory-lock <<<
-from hermes_fork.kanban.board_inventory import BoardInventoryLockTimeout, board_inventory_lock  # noqa: E402,F401
+from hermes_fork.kanban.board_inventory import BoardInventoryLockTimeout, board_inventory_lock
 # <<< FORK ANCHOR >>>
 from hermes_cli.kanban_db_connect import (
     _INITIALIZED_PATHS,

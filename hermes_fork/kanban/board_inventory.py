@@ -221,4 +221,4 @@ def _release_file_lock(handle) -> None:
 # ``hermes_cli.kanban_db_*`` split modules. ``kanban_db_connect`` is imported
 # inside the two lock helpers instead: importing it here would run it before
 # ``kanban_db`` reaches its own import of it, reordering core's init.
-from hermes_cli import kanban_db as _kb  # noqa: E402
+from hermes_cli import kanban_db as _kb

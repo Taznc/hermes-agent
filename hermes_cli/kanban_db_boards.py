@@ -196,7 +196,7 @@ def remove_board(slug: str, *, archive: bool = True) -> dict:
 
 
 # >>> FORK ANCHOR: board-inventory-lock <<<
-from hermes_fork.kanban.board_inventory import inventory_locked as _inv  # noqa: E402
+from hermes_fork.kanban.board_inventory import inventory_locked as _inv
 write_board_metadata, create_board = _inv(write_board_metadata), _inv(create_board)
 remove_board = _inv(remove_board)  # each add/remove is one inventory hold
 # <<< FORK ANCHOR >>>

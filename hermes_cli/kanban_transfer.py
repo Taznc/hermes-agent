@@ -371,6 +371,6 @@ def import_board(
     }
 
 # >>> FORK ANCHOR: board-inventory-lock <<<
-from hermes_fork.kanban.board_inventory import inventory_locked as _inv  # noqa: E402
+from hermes_fork.kanban.board_inventory import inventory_locked as _inv
 import_board = _inv(import_board)  # one hold: slug choice through placement + schema init
 # <<< FORK ANCHOR >>>
