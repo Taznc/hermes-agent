@@ -59,6 +59,16 @@ Full rules: `fork-branch-policy.md` § Fork extension points.
 - **Generated files** (lockfiles, catalogs, snapshots) go in their **own commit** so a sync conflict is "re-run the generator", not a manual merge.
 - Editing an upstream file that already carries fork lines? Reduce the delta or keep it flat. `scripts/fork-budget.sh` (control plane) fails the pre-review gate if it grows.
 
+## Fork-owned public contracts (other repos import these; a sync must keep them)
+
+Upstream has no such symbol, so a sync or cutover that takes upstream's side of
+the host file drops the contract without an error. Before landing a sync, run
+each contract's test:
+
+| Contract | Implementation · anchors | Consumer | Test |
+|---|---|---|---|
+| `hermes_cli.kanban_db.board_inventory_lock(timeout)` + `BoardInventoryLockTimeout` | `hermes_fork/kanban/board_inventory.py` · `board-inventory-lock` in `kanban_db.py`, `kanban_db_boards.py`, `kanban_transfer.py` | hermes-dev-infrastructure `kanban-worktree-gc.py`, which refuses to reap without it | `tests/hermes_fork/kanban/test_board_inventory.py` |
+
 ## Before building OR recommending any command, mechanism or procedure — the prior-art gate
 
 Reinventing something upstream already ships, is reviewing, or has rejected is
