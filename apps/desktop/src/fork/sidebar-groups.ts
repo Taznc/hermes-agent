@@ -1,7 +1,4 @@
 // Narrow section bridge; keeps the upstream import within its formatter-clean T2 seam.
-export {
-  $sessionDotStateById,
-  forkListDividerAction,
-  hasLiveTurn,
-  useForkPublishListRows
-} from '@/fork/sidebar-group-actions'
+export { $sidebarLiveDotStateById as $sessionDotStateById } from './sidebar-status-projections'
+
+export { hasLiveTurn } from '@/store/session-dot-state'
