@@ -412,6 +412,11 @@ def settle_unrecovered_error(
         logger.info("%sFree-tier cooldown outlasts the attended wait — ending retries after attempt %s",
                     agent.log_prefix, retry_count)
         retry_count = max_retries
+    # >>> FORK ANCHOR: quota-storm-fast-fail <<<
+    from hermes_fork.kanban.quota_storm import unattended_quota_wall_ends_turn as _fork_quota_wall
+    if is_rate_limited and retry_count < max_retries and _fork_quota_wall(agent, api_error, error_context):
+        retry_count = max_retries
+    # <<< FORK ANCHOR >>>
     if retry_count >= max_retries:
         # Before fallback, rebuild the primary client once per API call block for transient
         # transport errors (stale pool, TCP reset). A socket that never opened defers the rebuild
