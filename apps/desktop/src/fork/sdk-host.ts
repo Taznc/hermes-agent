@@ -16,7 +16,7 @@ import {
   takeForkArchiveRefusal
 } from './archive-guard'
 import { installCompactionWatermarkChip } from './compaction-watermark'
-import { SIDEBAR_GROUP_ACTION_AREA } from './sidebar-group-actions'
+import { useProfileGroupSessionIds } from './profile-group-sessions'
 import { forkUi } from './ui-bridge/sdk'
 
 // "Keep full context" statusbar chip (spec t_07c75c42): always mounted, so it
@@ -161,9 +161,12 @@ export const forkHost = {
     observeArchive: observeArchiveSession
   },
   sidebar: {
-    version: 1 as const,
-    /** Contribution area for group-header actions (see sidebar-group-actions). */
-    GROUP_ACTION_AREA: SIDEBAR_GROUP_ACTION_AREA
+    /** v2: group actions mount on upstream's `sidebar.profileGroup.header` area
+     *  (both shells); v1's fork-only `GROUP_ACTION_AREA` is gone. */
+    version: 2 as const,
+    /** Hook: live ids of the loaded sessions one profile-group header route
+     *  holds (see profile-group-sessions). Call it inside the contribution. */
+    useProfileGroupSessionIds
   },
   /** X02 plugin UI bridge (see ui-bridge/sdk.ts). */
   ui: forkUi,

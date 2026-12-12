@@ -1,101 +1,114 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { atom, type WritableAtom } from 'nanostores'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ProfileGroupHeaderSlot } from '@/app/chat/sidebar/gateway-groups'
+import { type ProfileGroupRoute, SIDEBAR_PROFILE_GROUP_HEADER_AREA } from '@/app/routes'
 import { registry } from '@/contrib/registry'
 import type { SessionInfo } from '@/hermes'
-import type { SidebarListRow } from '@/lib/session-date-groups'
+import type * as ProjectsModule from '@/store/projects'
 import { $sessions } from '@/store/session'
 import { $removedSessionIds, tombstoneSessions, untombstoneSessions } from '@/store/session-removal'
 import { type SessionTileDelegate, setSessionTileDelegate } from '@/store/session-states'
+import { $portalShell } from '@/store/shell-variant'
+import type * as ShellVariantModule from '@/store/shell-variant'
 import { $archivedSessions } from '@/store/sidebar-archive'
+import type * as SidebarArchiveModule from '@/store/sidebar-archive'
 
+import { profileGroupSessionIds } from './profile-group-sessions'
 import { forkHost } from './sdk-host'
-import {
-  $forkSidebarListRows,
-  forkListDividerAction,
-  publishForkSidebarListRows,
-  sessionIdsUnderDivider,
-  SIDEBAR_GROUP_ACTION_AREA,
-  type SidebarGroupActionProps,
-  SidebarProjectGroupAction
-} from './sidebar-group-actions'
+
+vi.mock('@/store/shell-variant', async importOriginal => ({
+  ...(await importOriginal<typeof ShellVariantModule>()),
+  $portalShell: atom(false)
+}))
 
 vi.mock('@/i18n', () => ({
   useI18n: () => ({ t: { sidebar: { dateDivider: { today: 'Today', yesterday: 'Yesterday' } } } })
 }))
-vi.mock('@/store/projects', async () => {
+vi.mock('@/store/projects', async importOriginal => {
   const { atom } = await import('nanostores')
 
   return {
+    ...(await importOriginal<typeof ProjectsModule>()),
     $projectTree: atom([]),
-    refreshProjectTree: vi.fn(() => Promise.resolve()),
-    fetchProjectSessions: vi.fn(async () => null),
-    projectProfile: () => 'default'
+    refreshProjectTree: vi.fn(() => Promise.resolve())
   }
 })
-vi.mock('@/store/sidebar-archive', async () => {
+vi.mock('@/store/sidebar-archive', async importOriginal => {
   const { atom } = await import('nanostores')
 
-  return { $archivedSessions: atom([]), loadArchivedSessions: vi.fn(() => Promise.resolve()) }
+  return {
+    ...(await importOriginal<typeof SidebarArchiveModule>()),
+    $archivedSessions: atom([]),
+    loadArchivedSessions: vi.fn(() => Promise.resolve())
+  }
 })
 
 const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({ id, ...extra }) as SessionInfo
-const sRow = (id: string): SidebarListRow => ({ entry: { session: session(id) }, kind: 'session' }) as SidebarListRow
-const divider = (key: string): SidebarListRow => ({ key, kind: 'divider', label: key }) as SidebarListRow
+const portal = $portalShell as unknown as WritableAtom<boolean>
 
 afterEach(() => {
   cleanup()
-  $forkSidebarListRows.set([])
+  portal.set(false)
   $sessions.set([])
   $removedSessionIds.set(new Set())
   $archivedSessions.set([])
 })
 
-describe('sessionIdsUnderDivider', () => {
-  const yesterday = divider('yesterday')
-  const lastWeek = divider('last-week')
-  const rows = [sRow('head'), yesterday, sRow('a'), sRow('b'), lastWeek, sRow('c')]
+const route = (connectionId: null | string, profile: string): ProfileGroupRoute => ({ connectionId, profile })
+const none = new Set<string>()
 
-  it('returns the sessions between a divider and the next one', () => {
-    expect(sessionIdsUnderDivider(rows, yesterday)).toEqual(['a', 'b'])
-    expect(sessionIdsUnderDivider(rows, lastWeek)).toEqual(['c'])
+const rows = [
+  session('untagged-work', { profile: 'work' }),
+  session('untagged-default'),
+  session('local-work', { connection_id: 'local', profile: 'work' }),
+  session('remote-work', { connection_id: 'mini', profile: 'work' }),
+  session('hidden-work', { hidden: true, profile: 'work' }),
+  session('archived-work', { archived: true, profile: 'work' }),
+  session('subagent-work', { profile: 'work', source: 'subagent' }),
+  session('child-work', { is_internal_child: true, profile: 'work' }),
+  session('gone-work', { profile: 'work' })
+]
+
+describe('profileGroupSessionIds: classic shell (exact row tag, buildGatewaySessionGroups)', () => {
+  const classic = (r: ProfileGroupRoute, owner: null | string = null) =>
+    profileGroupSessionIds(rows, r, { owner, portal: false, removed: new Set(['gone-work']) })
+
+  it('an untagged group holds only untagged rows of that profile, minus hidden/archived/subagent/removed', () => {
+    expect(classic(route(null, 'work'))).toEqual(['untagged-work'])
+    expect(classic(route(null, 'default'))).toEqual(['untagged-default'])
   })
 
-  it('matches by identity: a same-key divider from another list (project lane) has no members', () => {
-    expect(sessionIdsUnderDivider(rows, divider('yesterday'))).toEqual([])
+  it('tagged groups hold only their tag, never the untagged pool, whatever the ambient owner', () => {
+    expect(classic(route('local', 'work'), 'mini')).toEqual(['local-work'])
+    expect(classic(route('mini', 'work'), 'mini')).toEqual(['remote-work'])
   })
 })
 
-describe('no plugin registered', () => {
-  it('with NO plugin registered, every anchor renders nothing (stock behaviour unchanged)', () => {
-    const yesterday = divider('yesterday')
-    act(() => void publishForkSidebarListRows([yesterday, sRow('a')]))
+describe('profileGroupSessionIds: Portal shell (sessionAgentKey owner rule)', () => {
+  const card = (r: ProfileGroupRoute, owner: null | string) =>
+    profileGroupSessionIds(rows, r, { owner, portal: true, removed: none })
 
-    const { container } = render(
-      <>
-        {forkListDividerAction(yesterday)}
-        <SidebarProjectGroupAction project={{ id: 'p', label: 'P' }} />
-      </>
-    )
+  it('untagged rows belong to the ambient owner; null and local are one machine', () => {
+    expect(card(route('local', 'work'), null)).toEqual(['untagged-work', 'local-work', 'gone-work'])
+    expect(card(route(null, 'work'), 'local')).toEqual(['untagged-work', 'local-work', 'gone-work'])
+  })
 
-    expect(container.innerHTML).toBe('')
+  it('on a remote owner the untagged pool is that remote agent, not this device', () => {
+    expect(card(route('mini', 'work'), 'mini')).toEqual(['untagged-work', 'remote-work', 'gone-work'])
+    expect(card(route('local', 'work'), 'mini')).toEqual(['local-work'])
   })
 })
 
-describe('group action slot', () => {
-  const seen: SidebarGroupActionProps[] = []
+describe('sidebar.profileGroup.header contribution (both shells mount this slot)', () => {
   let unregister: () => void
 
   beforeEach(() => {
-    seen.length = 0
     unregister = registry.register({
-      area: SIDEBAR_GROUP_ACTION_AREA,
+      area: SIDEBAR_PROFILE_GROUP_HEADER_AREA,
       data: {
-        render: (props: SidebarGroupActionProps) => {
-          seen.push(props)
-
-          return <span data-testid={`act-${props.kind}-${props.groupKey}`}>{props.sessionIds.join(',')}</span>
-        }
+        render: (r: ProfileGroupRoute) => <Members route={r} />
       },
       id: 'probe',
       source: 'test'
@@ -104,79 +117,27 @@ describe('group action slot', () => {
 
   afterEach(() => unregister())
 
-  it('renders nothing extra for a session row: core action passes through untouched', () => {
-    const core = <span data-testid="core" />
+  function Members({ route: r }: { route: ProfileGroupRoute }) {
+    const ids = forkHost.sidebar.useProfileGroupSessionIds(r)
 
-    expect(forkListDividerAction(sRow('x'), core)).toBe(core)
+    return <span data-testid={`members-${r.connectionId}-${r.profile}`}>{ids.join(',')}</span>
+  }
+
+  it('resolves the group members reactively from the loaded list and tombstones', () => {
+    $sessions.set(rows)
+    render(<ProfileGroupHeaderSlot connectionId={null} profile="work" />)
+
+    expect(screen.getByTestId('members-null-work').textContent).toBe('untagged-work,gone-work')
+    act(() => $removedSessionIds.set(new Set(['gone-work'])))
+    expect(screen.getByTestId('members-null-work').textContent).toBe('untagged-work')
   })
 
-  it('divider action resolves members from published rows, INCLUDING a collapsed group', () => {
-    const yesterday = divider('yesterday')
-    // The full flat rows are published; the rendered list may have dropped
-    // the sessions under a collapsed divider — the action still sees them.
-    act(() => void publishForkSidebarListRows([sRow('head'), yesterday, sRow('a'), sRow('b')]))
-    render(<>{forkListDividerAction(yesterday, <span data-testid="core" />)}</>)
+  it('switches to the Portal owner rule when the Portal shell renders the slot', () => {
+    $sessions.set(rows)
+    portal.set(true)
+    render(<ProfileGroupHeaderSlot connectionId="local" profile="work" />)
 
-    expect(screen.getByTestId('act-date-yesterday').textContent).toBe('a,b')
-    expect(screen.getByTestId('core')).toBeTruthy()
-  })
-
-  it('status dividers report kind=status', () => {
-    const working = divider('status:working')
-    act(() => void publishForkSidebarListRows([working, sRow('w1')]))
-    render(<>{forkListDividerAction(working)}</>)
-
-    expect(screen.getByTestId('act-status-status:working').textContent).toBe('w1')
-  })
-
-  it('waits for COMPLETE hydrated members when the backend omits owner ids', async () => {
-    const { fetchProjectSessions } = await import('@/store/projects')
-    vi.mocked(fetchProjectSessions).mockResolvedValueOnce({
-      id: 'p4',
-      repos: [{ groups: [{ sessions: [session('a'), session('b'), session('c')] }] }]
-    } as never)
-    render(
-      <SidebarProjectGroupAction project={{ id: 'p4', label: 'Full', previewSessions: [session('a')], repos: [] }} />
-    )
-    const { waitFor } = await import('@testing-library/react')
-    await waitFor(() => expect(screen.getByTestId('act-project-p4').textContent).toBe('a,b,c'))
-  })
-
-  it('project action prefers the backend complete owner set over the preview', () => {
-    render(
-      <SidebarProjectGroupAction
-        project={{
-          id: 'p1',
-          label: 'Proj',
-          previewSessions: [session('a')],
-          repos: [],
-          sessionIds: ['a', 'b', 'c']
-        }}
-      />
-    )
-
-    expect(screen.getByTestId('act-project-p1').textContent).toBe('a,b,c')
-  })
-
-  it('project action refuses a partial preview when full hydration is unavailable', () => {
-    render(
-      <SidebarProjectGroupAction
-        project={{
-          id: 'p2',
-          label: 'Old',
-          previewSessions: [session('a')],
-          repos: [{ groups: [{ sessions: [session('a'), session('b')] }] }]
-        }}
-      />
-    )
-
-    expect(screen.queryByTestId('act-project-p2')).toBeNull()
-  })
-
-  it('project action tolerates a partial payload (no repos) without crashing the row', () => {
-    render(<SidebarProjectGroupAction project={{ id: 'p3', label: 'Bare' }} />)
-
-    expect(screen.queryByTestId('act-project-p3')).toBeNull()
+    expect(screen.getByTestId('members-local-work').textContent).toBe('untagged-work,local-work,gone-work')
   })
 })
 
@@ -190,7 +151,7 @@ describe('host.fork.sessions.archive', () => {
 
   it('is versioned and namespaced under host.fork', () => {
     expect(forkHost.sessions.version).toBe(1)
-    expect(forkHost.sidebar.GROUP_ACTION_AREA).toBe(SIDEBAR_GROUP_ACTION_AREA)
+    expect(forkHost.sidebar.version).toBe(2)
   })
 
   it('routes every id through the app archive verb, resolving durable ids to the live row id', async () => {

@@ -34,7 +34,7 @@ async function sectionStore() {
 
   return source.includes("from '@/store/session-dot-state'")
     ? raw
-    : (await import('./sidebar-group-actions')).$sessionDotStateById
+    : (await import('./sidebar-groups')).$sessionDotStateById
 }
 
 beforeEach(() => {

@@ -14,8 +14,6 @@ import { $sessionDotStateById } from '@/store/session-dot-state'
 import type { SessionDotState } from '@/store/session-dot-state'
 import { makeSessionInfo } from '@/test/session-info'
 
-import { $forkSidebarListRows } from './sidebar-group-actions'
-
 vi.mock('@/store/session-dot-state', async importOriginal => {
   const actual = await importOriginal<typeof DotModule>()
   const { atom } = await import('nanostores')
@@ -78,8 +76,20 @@ describe('actual sidebar components retain grouping/filter contracts', () => {
 
     const view = render(wrap(<SidebarSessionsSection {...props} />))
 
+    // Rendered list order (dividers + session titles), read from the DOM.
+    const tokens: Record<string, string> = {
+      Working: 'status:working',
+      Done: 'status:done',
+      'live-default': 'root',
+      'live-work': 'tip',
+      'background-work': 'background',
+      'idle-default': 'unknown'
+    }
+
     const grouped = () =>
-      $forkSidebarListRows.get().map(row => (row.kind === 'divider' ? row.key : row.entry.session.id))
+      [...view.container.querySelectorAll('*')]
+        .filter(el => el.children.length === 0 && (el.textContent ?? '').trim() in tokens)
+        .map(el => tokens[(el.textContent ?? '').trim()])
 
     expect(grouped()).toEqual(['status:working', 'tip', 'root', 'background', 'status:done', 'unknown'])
     act(() => raw.set({ root: 'stalled', tip: 'working', background: 'background' }))
