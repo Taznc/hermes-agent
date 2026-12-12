@@ -195,6 +195,11 @@ def remove_board(slug: str, *, archive: bool = True) -> dict:
     return {"slug": normed, "action": "deleted", "new_path": ""}
 
 
+# >>> FORK ANCHOR: board-inventory-lock <<<
+from hermes_fork.kanban.board_inventory import inventory_locked as _inv  # noqa: E402
+write_board_metadata, create_board = _inv(write_board_metadata), _inv(create_board)
+remove_board = _inv(remove_board)  # each add/remove is one inventory hold
+# <<< FORK ANCHOR >>>
 # Late-bound origin namespace (see module docstring); imported LAST so this
 # module is fully populated before ``kanban_db`` imports from it.
 from hermes_cli import kanban_db as _kb
