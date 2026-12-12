@@ -1,0 +1,96 @@
+"""Kanban worker scopes join ``kanban.worker_slice``; nothing else changes.
+
+``hermes_fork.kanban.worker_slice`` via the ``worker-slice`` FORK ANCHOR in
+``_default_spawn``. The slice is the user unit the infra repo's Ansible role ``hermes``
+installs (``hermes-workers.slice``, aggregate MemoryHigh/MemoryMax); the per-scope
+``TimeoutStopSec=30s`` matches the role's ``hermes_workers_scope_timeout_stop_sec``.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from hermes_fork.kanban.worker_slice import place_in_slice, with_slice
+from tools.process_registry import _systemd_scope_argv
+
+SLICE = "hermes-workers.slice"
+WORKER = [sys.executable, "-P", "-m", "hermes_cli.kanban_worker_client"]
+
+
+def _scope_argv() -> list[str]:
+    """The exact argv upstream's restart-safe wrapper builds for a Kanban worker."""
+    return _systemd_scope_argv("/usr/bin/systemd-run", "hermes-worker-kanban-t_x-run-7", *WORKER)
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    def write(body: str) -> None:
+        (home / "config.yaml").write_text(body, encoding="utf-8")
+
+    return write
+
+
+def test_slice_and_stop_grace_go_right_after_user_scope():
+    argv = _scope_argv()
+    placed = with_slice(argv, SLICE)
+
+    assert placed[:6] == [
+        "/usr/bin/systemd-run", "--user", "--scope",
+        f"--slice={SLICE}", "--property", "TimeoutStopSec=30s",
+    ]
+    # Everything upstream built survives in order, the worker command included.
+    assert placed[6:] == argv[3:]
+    assert placed[placed.index("--") + 1:] == WORKER
+    assert "--property" in placed and "MemoryMax=" in " ".join(placed)
+
+
+def test_unset_config_is_a_byte_identical_noop(config):
+    config("kanban:\n  dispatch_start_budget: 2\n")
+    argv = _scope_argv()
+    assert place_in_slice(argv) == argv
+
+
+@pytest.mark.parametrize("value", ['""', "null", "42", "not-a-slice", "'evil.slice --property=x'"])
+def test_empty_or_invalid_slice_leaves_argv_alone(config, value):
+    config(f"kanban:\n  worker_slice: {value}\n")
+    argv = _scope_argv()
+    assert place_in_slice(argv) == argv
+
+
+def test_configured_slice_is_read_from_config_yaml(config):
+    config(f"kanban:\n  worker_slice: {SLICE}\n")
+    placed = place_in_slice(_scope_argv())
+    assert placed[3] == f"--slice={SLICE}"
+
+
+def test_never_double_wraps_or_overrides_an_existing_slice():
+    once = with_slice(_scope_argv(), SLICE)
+    assert with_slice(once, SLICE) == once
+    assert once.count("--scope") == 1
+    assert sum(a.startswith("--slice") for a in once) == 1
+
+    pinned = [*_scope_argv()[:3], "--slice", "other.slice", *_scope_argv()[3:]]
+    assert with_slice(pinned, SLICE) == pinned
+
+
+@pytest.mark.parametrize("argv", [
+    WORKER,  # in-process dispatch: not under a managed gateway, no scope at all
+    ["/usr/bin/systemd-run", "--user", "--unit", "x", "--", *WORKER],  # not a scope
+    ["/usr/bin/systemd-run", "--scope", "--", *WORKER],  # system manager, not --user
+    [],
+])
+def test_non_scope_launches_pass_through(argv):
+    assert with_slice(argv, SLICE) == argv
+
+
+def test_a_worker_arg_named_slice_does_not_count_as_pinned():
+    argv = _systemd_scope_argv("/usr/bin/systemd-run", "u", sys.executable, "--slice=foo.slice")
+    assert with_slice(argv, SLICE)[3] == f"--slice={SLICE}"
