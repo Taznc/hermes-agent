@@ -103,8 +103,15 @@ def _lock_path() -> Path:
     Callers never build this path — ``boards_root()`` is the single source of
     board identity, so two processes resolving different kanban homes correctly
     get different (non-excluding) locks.
+
+    ``kanban_db`` is imported here, not at module level: the anchors import this
+    module while ``kanban_db_boards`` is mid-import, and a module-level import
+    would let ``kanban_db`` copy the not-yet-wrapped mutators (boards-first
+    import order), silently dropping the lock.
     """
-    return _kb.boards_root().parent / _LOCK_FILENAME
+    from hermes_cli.kanban_db import boards_root
+
+    return boards_root().parent / _LOCK_FILENAME
 
 
 def _resolve_deadline(timeout: Optional[float]) -> tuple[float, float]:
@@ -213,12 +220,3 @@ def _release_file_lock(handle) -> None:
 
     with contextlib.suppress(OSError):
         _unlock(handle)
-
-
-# Imported LAST: ``hermes_cli.kanban_db`` imports this module (through the
-# ``board-inventory-lock`` anchors) while it is still initializing, so every
-# name above must exist before the cycle closes. Same pattern as the
-# ``hermes_cli.kanban_db_*`` split modules. ``kanban_db_connect`` is imported
-# inside the two lock helpers instead: importing it here would run it before
-# ``kanban_db`` reaches its own import of it, reordering core's init.
-from hermes_cli import kanban_db as _kb

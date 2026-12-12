@@ -402,3 +402,48 @@ def test_import_holds_the_inventory_lock_around_placement(fresh_home, tmp_path, 
     assert getattr(kbi._DEPTH, "n", 0) == 0
     with kb.board_inventory_lock(timeout=0):
         pass
+
+
+_IMPORT_ORDER_PROBE = '''\
+import importlib, json, sys
+importlib.import_module(sys.argv[1])  # the entry module, first in a fresh interpreter
+from hermes_cli import kanban_db as k, kanban_db_boards as b, kanban_transfer as t
+out = {}
+for name in ("create_board", "remove_board", "write_board_metadata"):
+    out[name] = hasattr(getattr(k, name), "__wrapped__") and getattr(k, name) is getattr(b, name)
+out["import_board"] = hasattr(t.import_board, "__wrapped__")
+print(json.dumps(out))
+'''
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "hermes_cli.kanban_db",
+        "hermes_cli.kanban_db_boards",
+        "hermes_cli.kanban_transfer",
+        "hermes_fork.kanban.board_inventory",
+    ],
+)
+def test_every_import_order_installs_the_lock(entry, tmp_path):
+    """The anchors wrap the mutators whichever module a process imports first.
+
+    A wrapper rebind that lands after ``kanban_db`` has already copied the
+    unwrapped names leaves ``kanban_db.create_board`` & co. silently lock-free
+    (the fail-open this card exists to close), so each entry order runs in its
+    own fresh interpreter.
+    """
+    home = tmp_path / "hermes_home"
+    home.mkdir()
+    proc = subprocess.run(
+        [sys.executable, "-c", _IMPORT_ORDER_PROBE, entry],
+        env=_child_env(home), capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    wrapped = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert wrapped == {
+        "create_board": True,
+        "remove_board": True,
+        "write_board_metadata": True,
+        "import_board": True,
+    }
