@@ -151,6 +151,13 @@ def _install_gateway_seams(server) -> None:
         logger.exception("loop stall dump failed to install; stalls stay undiagnosable")
 
     try:
+        # "tui prompt accepted" names pid + release: gateway and serve backends share agent.log.
+        from hermes_fork.process_identity import install as install_turn_log_identity
+        install_turn_log_identity(server)
+    except Exception:
+        logger.exception("turn log identity failed to install; accepted-turn lines lack pid/release")
+
+    try:
         # session_message (fork-session-message plugin) reaches this backend's live sessions.
         from hermes_fork.session_message import install as install_session_message
         install_session_message(server)
