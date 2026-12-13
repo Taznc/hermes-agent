@@ -145,6 +145,8 @@ def test_from_stdin_uses_snapshot_for_non_head_or_dirty_tree(tmp_path, monkeypat
     other_sha = _git(repo, "rev-parse", "HEAD")
     _git(repo, "checkout", "-q", "main")
     main_sha = _git(repo, "rev-parse", "HEAD")
+    # A remote-tracking base, as every real clone has (the fork gate fails closed without one).
+    _git(repo, "update-ref", "refs/remotes/origin/main", _git(repo, "rev-parse", "main~1"))
 
     snapped: list[str] = []
     monkeypatch.setattr(
@@ -176,6 +178,7 @@ def test_judge_commit_snapshot_runs_pushed_commits_own_checker(tmp_path):
     _git(repo, "add", "scripts/check")
     _git(repo, "commit", "-q", "-m", "committed checker")
     pushed_sha = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/main", _git(repo, "rev-parse", "HEAD~1"))
 
     # Break the working copy of scripts/check; the snapshot fallback must still run pushed_sha's copy.
     (repo / "scripts/check").write_text("syntax error (((\n", encoding="utf-8")
