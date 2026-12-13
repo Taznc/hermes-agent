@@ -116,7 +116,7 @@ class TestPlacement:
 
     def test_non_linux_is_inert(self, placed, monkeypatch):
         monkeypatch.setattr(ts, "_placement", None)
-        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(sys, "platform", "darwin")  # os-marker: ok — platform injected as data; every test here fakes it (see `placed`)
         assert ts.host_unit() is None
 
 
