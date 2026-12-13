@@ -51,6 +51,11 @@ def commit_or_none(repo: Path, rev: str) -> str | None:
 
 def default_base(repo: Path, tip: str = "HEAD") -> str:
     """Merge-base of ``tip`` with origin/main (local runs); CI passes ``--base`` explicitly."""
+    # >>> FORK ANCHOR: fork-diff-base <<<
+    from hermes_fork.ci_base import fork_merge_base
+    if fork_base := fork_merge_base(repo, tip):
+        return fork_base
+    # <<< FORK ANCHOR >>>
     for ref in ("origin/main", "main"):
         out = git(repo, "merge-base", tip, ref, check=False).strip()
         if out:

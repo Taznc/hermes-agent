@@ -180,6 +180,11 @@ def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
 
 def _try_default_base(repo: Path, tip: str) -> str | None:
     """Merge-base with ``origin/main`` (or ``main`` when distinct from ``tip``)."""
+    # >>> FORK ANCHOR: fork-diff-base <<<
+    from hermes_fork.ci_base import fork_merge_base
+    if fork_base := fork_merge_base(repo, tip):
+        return fork_base
+    # <<< FORK ANCHOR >>>
     mb = gitio.git(repo, "merge-base", tip, "origin/main", check=False).strip()
     if mb:
         return mb
