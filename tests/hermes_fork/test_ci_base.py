@@ -1,4 +1,4 @@
-"""Fork diff base (hermes_fork/ci_base.py + the ``fork-diff-base`` anchors).
+"""Fork diff base (hermes_fork/ci_base.py + the ``fork-diff-base`` anchor in scripts/pre_push.py).
 
 On the fork, ``origin/main`` is the upstream mirror and ``origin/dev`` carries every fork
 commit. A dev-based push must be judged on what it adds over ``dev``, not on the whole fork
@@ -115,15 +115,17 @@ def test_fork_merge_base_resolves_dev_and_degrades_to_none(tmp_path):
     assert fork_merge_base(repo, "HEAD") is None  # unrelated history
 
 
-def test_both_anchors_prefer_dev_and_keep_upstream_fallback(tmp_path):
+def test_anchor_prefers_dev_and_keeps_upstream_fallback(tmp_path):
     repo, main_sha, dev_sha = _fork_repo(tmp_path)
     tip = _commit(repo, {"pkg/new.py": "X = 1\n"})
-    assert gitio.default_base(repo, tip) == dev_sha
     assert pre_push._try_default_base(repo, tip) == dev_sha
     assert pre_push._resolve_push_base(repo, None, tip, _ZERO) == dev_sha
+    # An existing remote ref that is an ancestor still wins (upstream behaviour, untouched).
+    assert pre_push._resolve_push_base(repo, None, tip, main_sha) == main_sha
     _git(repo, "update-ref", "-d", "refs/remotes/origin/dev")
-    assert gitio.default_base(repo, tip) == main_sha
     assert pre_push._resolve_push_base(repo, None, tip, _ZERO) == main_sha
+    # The bare code-health default is upstream's, deliberately unanchored (fork budget).
+    assert gitio.default_base(repo, tip) == main_sha
 
 
 def test_new_branch_push_of_unmodified_dev_passes_but_a_new_regression_fails(
@@ -149,15 +151,20 @@ def test_new_branch_push_of_unmodified_dev_passes_but_a_new_regression_fails(
     assert "pkg/bad.py" in capsys.readouterr().out
 
 
-def test_code_health_default_base_ignores_dev_drift_but_blocks_new_violations(
+def test_code_health_on_the_push_base_ignores_dev_drift_but_blocks_new_violations(
     tmp_path, monkeypatch, capsys
 ):
+    # pre_push hands its resolved base to the ratchet (`scripts/check --only health --base <b>`).
     repo, main_sha, _dev_sha = _fork_repo(tmp_path)
     monkeypatch.chdir(repo)
     assert health_cli.main(["--base", main_sha]) == 1  # the drift is real against main
     capsys.readouterr()
-    assert health_cli.main([]) == 0
+    base = pre_push._resolve_push_base(
+        repo, None, _git(repo, "rev-parse", "HEAD"), _ZERO
+    )
+    assert health_cli.main(["--base", base]) == 0
     assert "no measured files changed" in capsys.readouterr().out
-    _commit(repo, {"pkg/c.py": _SWALLOW})
-    assert health_cli.main([]) == 1
+    tip = _commit(repo, {"pkg/c.py": _SWALLOW})
+    base = pre_push._resolve_push_base(repo, None, tip, _ZERO)
+    assert health_cli.main(["--base", base]) == 1
     assert "pkg/c.py" in capsys.readouterr().out
