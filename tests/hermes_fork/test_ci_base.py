@@ -8,13 +8,15 @@ drift over ``main`` (t_ff5f7a9a: 150 blocking findings on an unmodified dev bran
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from hermes_fork.ci_base import fork_merge_base
+from hermes_fork.ci_base import ForkBaseUnresolved, fork_merge_base
 from scripts import pre_push
 from scripts.code_health import cli as health_cli
 from scripts.code_health import gitio
@@ -101,7 +103,9 @@ def _push(repo: Path, sha: str, remote_sha: str = _ZERO) -> int:
         pre_push.sys.stdin = orig
 
 
-def test_fork_merge_base_resolves_dev_and_degrades_to_none(tmp_path):
+def test_fork_merge_base_resolves_dev_degrades_to_main_and_fails_closed_without_any_base(
+    tmp_path,
+):
     repo, main_sha, dev_sha = _fork_repo(tmp_path)
     assert fork_merge_base(repo, "HEAD") == dev_sha
     assert fork_merge_base(repo, main_sha) == main_sha
@@ -112,7 +116,9 @@ def test_fork_merge_base_resolves_dev_and_degrades_to_none(tmp_path):
     _git(repo, "checkout", "-q", "--orphan", "lonely")
     _git(repo, "update-ref", "refs/remotes/origin/dev", dev_sha)
     _commit(repo, {"z.txt": "z\n"})
-    assert fork_merge_base(repo, "HEAD") is None  # unrelated history
+    # Unrelated to dev, origin/main and main: nothing trustworthy to judge against.
+    with pytest.raises(ForkBaseUnresolved, match="git fetch origin dev"):
+        fork_merge_base(repo, "HEAD")
 
 
 def test_anchor_prefers_dev_and_keeps_upstream_fallback(tmp_path):
@@ -149,6 +155,51 @@ def test_new_branch_push_of_unmodified_dev_passes_but_a_new_regression_fails(
     )
     assert _push(repo, bad) == 1
     assert "pkg/bad.py" in capsys.readouterr().out
+
+
+def _hook_run(clone: Path, sha: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    """Run scripts/pre_push.py as the pre-push hook does: refs on stdin, no --base."""
+    env = {
+        k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+    }
+    return subprocess.run(
+        [sys.executable, str(REPO / "scripts/pre_push.py"), "--repo", str(clone), "--from-stdin", *extra],
+        input=f"refs/heads/feature {sha} refs/heads/feature {_ZERO}\n",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=300,
+        check=False,
+    )
+
+
+def test_shallow_single_branch_clone_fails_closed_instead_of_skipping_an_earlier_regression(
+    tmp_path,
+):
+    # Regression: with no origin/dev, origin/main or main the resolver fell back to the tip's first
+    # parent, so a regression in an earlier commit of the pushed range exited 0 unchecked.
+    src, _main_sha, dev_sha = _fork_repo(tmp_path)
+    _commit(src, {"pkg/bad.py": "def b() -> str:\n    return open('y').read()\n"}, "regression")
+    tip = _commit(src, {"later.txt": "clean tip\n"}, "clean tip")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--single-branch", "--branch", "feature", "--depth", "2", f"file://{src}", str(clone))
+    assert _git(clone, "rev-parse", "--is-shallow-repository") == "true"
+
+    proc = _hook_run(clone, tip)
+    assert proc.returncode != 0
+    assert "no trustworthy diff base" in proc.stderr
+    assert "git fetch origin dev" in proc.stderr
+    assert "--base" in proc.stderr
+    assert len(proc.stderr.strip().splitlines()) == 1
+
+    # Control: the same range judged against the true base is blocked on the regression itself,
+    # so the diagnostic above is not masking a clean pass.
+    deep = tmp_path / "deep"
+    _git(tmp_path, "clone", "-q", "--single-branch", "--branch", "feature", "--depth", "3", f"file://{src}", str(deep))
+    control = _hook_run(deep, tip, "--base", dev_sha)
+    assert control.returncode == 1
+    assert "pkg/bad.py" in control.stdout
 
 
 def test_code_health_on_the_push_base_ignores_dev_drift_but_blocks_new_violations(
