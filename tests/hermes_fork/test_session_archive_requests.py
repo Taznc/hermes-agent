@@ -29,7 +29,7 @@ def test_plugin_ui_waiting_request_blocks_idle_parent(db, monkeypatch):
     }
     monkeypatch.setattr(srv, "_sessions", {"live": parent})
     request = server_requests.ServerRequest(
-        "live", "plugin.request", {"kind": "select"}
+        "live", "fork.plugin.request", {"kind": "select"}
     )
     monkeypatch.setattr(server_requests, "_open", {request.id: request})
     with pytest.raises(ValueError, match="waiting_request"):

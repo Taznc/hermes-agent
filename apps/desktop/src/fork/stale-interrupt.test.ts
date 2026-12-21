@@ -12,7 +12,7 @@ import { createClientSessionState } from '@/lib/chat-runtime'
  * submit cleared it. With a second window attached (another tab, the session tile), the next turn
  * was sent from there, so the stopping window stayed latched forever and answered every blocking
  * request of the live session on the spot: `clarify` with `{}` (→ outcome "cancelled" in 0.07s),
- * `plugin.request` with an error (→ the ask card never showed). The first response wins, so it beat
+ * `fork.plugin.request` with an error (→ the ask card never showed). The first response wins, so it beat
  * the window actually showing the chat. The latch must end when the backend reports the stopped
  * turn finished (session.info running=false).
  */

@@ -5,9 +5,9 @@ Desktop chats now run their turns on the messaging gateway's session authority, 
 sidecar, so ``hermes_fork.ui.gateway`` (the sidecar half) owns no session for those agents and every
 ``ui.request`` returned None at once: ``ask`` never showed its card and fell back to clarify. Upstream
 re-wired its own window bridges for that path (``local_desktop_ui``); this module does the same for
-``plugin.request`` / ``plugin.event``, over the same server-request round trip clarify and
+``fork.plugin.request`` / ``plugin.event``, over the same server-request round trip clarify and
 ``theme.pick`` use (``gateway.session_server_requests.ask_viewer_result``). The renderer dispatches
-``plugin.request`` by method name, so it needs no change.
+``fork.plugin.request`` by method name, so it needs no change.
 
 :func:`bind` runs once per local-viewer turn and stores the turn's channel on the agent (the way
 ``wire`` installs its GUI callbacks); the agent's next turn replaces it, so there is no release step.
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-REQUEST_METHOD = "plugin.request"
+REQUEST_METHOD = "fork.plugin.request"
 EVENT_TYPE = "plugin.event"
 _ATTR = "_fork_plugin_ui_route"
 

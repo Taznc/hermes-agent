@@ -23,16 +23,35 @@ def test_contracts_declared_at_registration_and_kept_out_of_generated_files(serv
     from hermes_fork.gateway.registry import upstream_only
     from tui_gateway.contracts import registry
 
-    assert "plugin.request" in registry.SERVER_REQUESTS
+    assert "fork.plugin.request" in registry.SERVER_REQUESTS
     assert "plugin.event" in registry.EVENTS
-    assert "plugin.request" not in upstream_only(registry.SERVER_REQUESTS)
+    assert "fork.plugin.request" not in upstream_only(registry.SERVER_REQUESTS)
     assert "plugin.event" not in upstream_only(registry.EVENTS)
     assert "clarify" in upstream_only(registry.SERVER_REQUESTS)
-    contract = registry.SERVER_REQUESTS["plugin.request"]
+    upstream = registry.SERVER_REQUESTS["plugin.request"]
+    assert upstream_only(registry.SERVER_REQUESTS)["plugin.request"] is upstream
+    params, problem = registry.validate_params(
+        upstream, {"session_id": "s", "plugin": "p", "name": "pick", "payload": 1})
+    assert problem is None and params is not None
+    assert params["plugin"] == "p"
+    assert upstream.result.model_validate({"ok": True, "value": 1}).value == 1
+    _, problem = registry.validate_params(upstream, {"session_id": "s", "kind": "p/k", "payload": 1})
+    assert problem and "kind" in problem
+    contract = registry.SERVER_REQUESTS["fork.plugin.request"]
     assert contract.result.model_validate({"unsupported": True}).unsupported is True
     assert contract.result.model_validate({"payload": {"a": [1]}}).payload == {"a": [1]}
     _, problem = registry.validate_params(contract, {"session_id": "s", "kind": "p/k", "payload": 1, "bogus": 1})
     assert problem and "bogus" in problem
+
+
+def test_generated_contracts_stay_upstream_only_after_gateway_registration(server):
+    import runpy
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    generator = runpy.run_path(str(root / "scripts/gen_gateway_contracts.py"))
+    for path, rendered in generator["render_all"]().items():
+        assert path.read_text(encoding="utf-8") == rendered
 
 
 def test_request_answers_payload(server, wire, live_turn):
@@ -68,7 +87,7 @@ def test_interrupt_cancels_a_blocked_request(server, wire, live_turn):
         if server_requests.open_requests(live_turn.sid):
             break
         threading.Event().wait(0.01)
-    assert server_requests.pending_kind(live_turn.sid) == "plugin.request"
+    assert server_requests.pending_kind(live_turn.sid) == "fork.plugin.request"
     server._clear_pending(live_turn.sid)
     t.join(5)
     assert not t.is_alive() and out["r"] is None
@@ -87,7 +106,7 @@ def test_default_timeout_is_agent_clarify_timeout(server, live_turn, monkeypatch
     PluginUI("p").request("p/k")
     PluginUI("p").request("p/k", timeout=3)
     PluginUI("p").request("p/k", timeout=0)
-    assert calls == [("plugin.request", expected), ("plugin.request", 3.0), ("plugin.request", None)]
+    assert calls == [("fork.plugin.request", expected), ("fork.plugin.request", 3.0), ("fork.plugin.request", None)]
 
 
 def test_emit_writes_plugin_event(server, wire, live_turn):

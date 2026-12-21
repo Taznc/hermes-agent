@@ -17,7 +17,7 @@ def test_owner_teardown_invalidates_pending_and_queued_handles(tmp_path):
     owner = OwnerBridge(mb, RECIPIENT)
     handles = []
     for index in range(2):
-        sr.send_async("plugin.request", "closing", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+        sr.send_async("fork.plugin.request", "closing", {"kind": "fork-ask/questions", "payload": {}}, results.append)
         handles.append(owner.watch_tui("closing", frames[-1]["id"], kind="ask", payload={}))
     assert mb.propose(handles[1], response={"payload": {}}, responder=RECIPIENT)
     owner.close()
@@ -36,7 +36,7 @@ def test_source_binding_digest_rejects_mutated_identity(tmp_path):
     declare_contracts()
     frames, results = [], []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    sr.send_async("plugin.request", "tamper", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+    sr.send_async("fork.plugin.request", "tamper", {"kind": "fork-ask/questions", "payload": {}}, results.append)
     mb = Mailbox(tmp_path / "private" / "m.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
     handle = owner.watch_tui("tamper", frames[-1]["id"], kind="ask", payload={})
@@ -57,7 +57,7 @@ def test_native_cancel_is_cancelled_not_empty_submitted_answer(tmp_path):
     declare_contracts()
     frames, results = [], []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    sr.send_async("plugin.request", "cancel-s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+    sr.send_async("fork.plugin.request", "cancel-s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
     mb = Mailbox(tmp_path / "private" / "m.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
     handle = owner.watch_tui("cancel-s", frames[-1]["id"], kind="ask", payload={})
@@ -74,7 +74,7 @@ def test_tui_adapter_exact_request_and_owner_ack(tmp_path):
     frames = []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
     results = []
-    retire = sr.send_async("plugin.request", "isolated", {"kind": "fork-ask/questions", "payload": {"title": "Pick"}}, results.append)
+    retire = sr.send_async("fork.plugin.request", "isolated", {"kind": "fork-ask/questions", "payload": {"title": "Pick"}}, results.append)
     rid = frames[-1]["id"]
     mb = Mailbox(tmp_path / "private" / "mailbox.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
@@ -94,13 +94,13 @@ def test_local_settlement_wins_and_stale_intent_does_not_hit_next(tmp_path):
     declare_contracts()
     frames, results = [], []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    sr.send_async("plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+    sr.send_async("fork.plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
     rid = frames[-1]["id"]
     mb = Mailbox(tmp_path / "private" / "m.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
     handle = owner.watch_tui("s", rid, kind="ask", payload={})
     assert sr.resolve_response({"id": rid, "result": {"payload": {"local": True}}})
-    sr.send_async("plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+    sr.send_async("fork.plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
     next_id = frames[-1]["id"]
     assert mb.propose(handle, response={"payload": {}}, responder=RECIPIENT)
     assert owner.drain() == 0
@@ -130,7 +130,7 @@ def test_authority_adapter_preserves_stream_identity(tmp_path):
     mb = Mailbox(tmp_path / "private" / "m.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
     with ThreadPoolExecutor() as pool:
-        future = pool.submit(sr.ask_viewer_result, events, "s", "plugin.request", {"kind": "fork-ask/questions", "payload": {}}, timeout=5)
+        future = pool.submit(sr.ask_viewer_result, events, "s", "fork.plugin.request", {"kind": "fork-ask/questions", "payload": {}}, timeout=5)
         assert written.wait(5)
         handle = owner.watch_authority(events, "s", frames[-1]["id"], kind="ask", payload={})
         assert mb.propose(handle, response={"payload": {"a": "A"}}, responder=RECIPIENT)
@@ -189,7 +189,7 @@ def test_expired_intent_never_calls_source_and_epoch_is_not_reused(tmp_path, mon
     declare_contracts()
     frames, results = [], []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    sr.send_async("plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
+    sr.send_async("fork.plugin.request", "s", {"kind": "fork-ask/questions", "payload": {}}, results.append)
     mb = Mailbox(tmp_path / "private" / "m.sqlite")
     owner = OwnerBridge(mb, RECIPIENT)
     handle = owner.watch_tui("s", frames[-1]["id"], kind="ask", payload={}, expires_at=120)

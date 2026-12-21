@@ -9,7 +9,7 @@ import { UI_REQUEST_AREA, type UiRequestContribution } from '@/fork/ui-bridge/ty
  *  `server_requests.send` returns None and the plugin's `ui.request` returns None. */
 const CANCELLED_CODE = -32000
 
-/** One `plugin.request` waiting for the user, parked under its session (like clarify). */
+/** One `fork.plugin.request` waiting for the user, parked under its session (like clarify). */
 export interface ParkedUiRequest {
   requestId: string
   sessionId: string

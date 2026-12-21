@@ -7,19 +7,19 @@
  * generated `gateway-contract.generated.ts` (F24 Option A), so the shared
  * contract never learns about them and this file is their only TS home.
  *
- *   server→client request  `plugin.request` {session_id, kind, payload}
+ *   server→client request  `fork.plugin.request` {session_id, kind, payload}
  *                          → {payload} | {unsupported: true}
  *   event                  `plugin.event`   {kind, payload}   (via host.onEvent)
  */
 import type { ReactNode } from 'react'
 
-export const PLUGIN_REQUEST_METHOD = 'plugin.request'
+export const PLUGIN_REQUEST_METHOD = 'fork.plugin.request'
 export const PLUGIN_EVENT_TYPE = 'plugin.event'
 
 /** Contribution area a Desktop plugin registers its renderers into. */
 export const UI_REQUEST_AREA = 'fork.ui.requests'
 
-/** `plugin.request` params as they arrive (session_id is added by the gateway). */
+/** `fork.plugin.request` params as they arrive (session_id is added by the gateway). */
 export interface PluginRequestParams {
   session_id: string
   /** `<plugin_id>/<name>` — the Python side refuses any other namespace. */
@@ -27,7 +27,7 @@ export interface PluginRequestParams {
   payload: unknown
 }
 
-/** A `plugin.request` answer. */
+/** A `fork.plugin.request` answer. */
 export type PluginRequestResult = { payload: unknown } | { unsupported: true }
 
 /** `plugin.event` payload (fire-and-forget, observed with `host.onEvent('plugin.event', …)`). */

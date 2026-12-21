@@ -59,12 +59,12 @@ function view(sessionId: string, messages: ChatMessage[]): SessionView {
   }
 }
 
-/** Deliver a `plugin.request` through the real SERVER_REQUEST_HANDLERS entry. */
+/** Deliver a `fork.plugin.request` through the real SERVER_REQUEST_HANDLERS entry. */
 function deliver(id: string, sessionId: string, messages: ChatMessage[], payload: unknown) {
   const request = {
     fail: vi.fn(),
     id,
-    method: 'plugin.request',
+    method: 'fork.plugin.request',
     params: { kind: 'fork-ask/questions', payload, session_id: sessionId },
     profile: 'default',
     replayed: false,

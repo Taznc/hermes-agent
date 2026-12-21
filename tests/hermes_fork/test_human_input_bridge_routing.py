@@ -25,7 +25,7 @@ def test_identical_concurrent_asks_correlate_by_nonce_not_payload(tmp_path, monk
         if index == 1:
             first_entered.set()
             assert second_written.wait(5)
-        return source.send("plugin.request", sid, params, timeout=timeout)
+        return source.send("fork.plugin.request", sid, params, timeout=timeout)
     def write(frame):
         if len(calls) == 2 and frame["params"]["fork_input_nonce"] == calls[1]:
             second_written.set()
@@ -86,7 +86,7 @@ def test_bound_ask_uses_real_tui_source_route(tmp_path, monkeypatch):
     declare_contracts()
     frames = []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    monkeypatch.setattr(gateway, "_request_sender", lambda source, sid, params, timeout: source.send("plugin.request", sid, params, timeout=timeout))
+    monkeypatch.setattr(gateway, "_request_sender", lambda source, sid, params, timeout: source.send("fork.plugin.request", sid, params, timeout=timeout))
     monkeypatch.setattr(gateway, "session_for_agent", lambda agent: "isolated")
     class Agent:
         pass
@@ -119,7 +119,7 @@ def test_bound_ask_local_answer_ack_and_other_kinds_do_not_project(tmp_path, mon
         frames.append(frame)
         written.set()
     sr.bind_sinks(write, lambda *a: None, lambda sid: True)
-    monkeypatch.setattr(gateway, "_request_sender", lambda source, sid, params, timeout: source.send("plugin.request", sid, params, timeout=timeout))
+    monkeypatch.setattr(gateway, "_request_sender", lambda source, sid, params, timeout: source.send("fork.plugin.request", sid, params, timeout=timeout))
     monkeypatch.setattr(gateway, "session_for_agent", lambda agent: "isolated-local")
     class Agent:
         pass

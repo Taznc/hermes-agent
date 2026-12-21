@@ -105,7 +105,7 @@ class OwnerBridge:
         if frame is None:
             raise ValueError("unknown source request")
         params = frame.get("params", {})
-        valid = (kind == "ask" and frame["method"] == "plugin.request"
+        valid = (kind == "ask" and frame["method"] == "fork.plugin.request"
                  and params.get("kind") == "fork-ask/questions" and params.get("payload") == payload)
         if kind == "clarify":
             valid = frame["method"] == "clarify" and {k: v for k, v in params.items() if k != "session_id"} == payload

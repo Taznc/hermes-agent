@@ -13,7 +13,7 @@ def _source(path, pipe):
     declare_contracts()
     frames, results = [], []
     sr.bind_sinks(frames.append, lambda *a: None, lambda sid: True)
-    sr.send_async("plugin.request", "isolated", {"kind": "fork-ask/questions", "payload": {"title": "Safe question"}}, results.append)
+    sr.send_async("fork.plugin.request", "isolated", {"kind": "fork-ask/questions", "payload": {"title": "Safe question"}}, results.append)
     mb = Mailbox(path)
     owner = OwnerBridge(mb, RECIPIENT)
     handle = owner.watch_tui("isolated", frames[-1]["id"], kind="ask", payload={"title": "Safe question"}, delay_seconds=0)

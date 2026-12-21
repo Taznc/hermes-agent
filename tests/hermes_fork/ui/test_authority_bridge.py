@@ -20,7 +20,7 @@ from terminal_backends.process_registry import process_registry
 
 
 class _Viewer:
-    """An attached window: records frames and answers ``plugin.request`` with the queued answer."""
+    """An attached window: records frames and answers ``fork.plugin.request`` with the queued answer."""
 
     def __init__(self):
         self.frames: list[dict] = []
@@ -31,7 +31,7 @@ class _Viewer:
 
     def write(self, frame, **_kw):
         self.frames.append(frame)
-        if frame.get("method") == "plugin.request" and self.answers:
+        if frame.get("method") == "fork.plugin.request" and self.answers:
             answer = self.answers.pop(0)
             if answer == "error":
                 session_server_requests.resolve({"id": frame["id"], "error": {"code": -32601, "message": "x"}})
@@ -71,7 +71,7 @@ def test_request_reaches_the_viewer_and_returns_its_answer(turn):
 
     assert ui.available is True
     assert ui.request("fork-ask/questions", {"q": 1}, timeout=5) == {"payload": {"answers": {"0": "yes"}}}
-    [frame] = [f for f in turn.viewer.frames if f.get("method") == "plugin.request"]
+    [frame] = [f for f in turn.viewer.frames if f.get("method") == "fork.plugin.request"]
     assert frame["params"] == {"session_id": "canon", "kind": "fork-ask/questions", "payload": {"q": 1}}
 
 
@@ -92,12 +92,12 @@ def test_interrupt_cancels_a_blocked_request_and_closes_the_card(turn):
     worker = threading.Thread(target=lambda: result.append(ui.request("p/k", timeout=0)))
     worker.start()
     from tests.waiting import wait_until
-    wait_until(lambda: any(f.get("method") == "plugin.request" for f in turn.viewer.frames))
+    wait_until(lambda: any(f.get("method") == "fork.plugin.request" for f in turn.viewer.frames))
     turn.agent._interrupt_requested = True
     worker.join(timeout=10)
 
     assert result == [None]
-    assert ("request.cancel", {"id": turn.viewer.frames[-1]["id"], "method": "plugin.request",
+    assert ("request.cancel", {"id": turn.viewer.frames[-1]["id"], "method": "fork.plugin.request",
                                "reason": "interrupted"}) in turn.cancels
 
 

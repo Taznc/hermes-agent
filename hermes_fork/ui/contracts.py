@@ -12,7 +12,7 @@ from tui_gateway.contracts import registry as _contracts
 from tui_gateway.contracts.base import JsonValue, Payload, Result
 from tui_gateway.contracts.server_requests import ServerRequestParams
 
-PLUGIN_REQUEST = "plugin.request"
+PLUGIN_REQUEST = "fork.plugin.request"
 PLUGIN_EVENT = "plugin.event"
 
 
@@ -41,7 +41,7 @@ class PluginEventPayload(Payload):
 
 
 def declare_contracts() -> tuple[str, ...]:
-    """Declare ``plugin.request`` / ``plugin.event`` once per process (re-registration is a no-op)."""
+    """Declare ``fork.plugin.request`` / ``plugin.event`` once per process (re-registration is a no-op)."""
     from hermes_fork.gateway.registry import mark_fork_contract
 
     if PLUGIN_REQUEST not in _contracts.SERVER_REQUESTS:

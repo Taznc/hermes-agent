@@ -16,7 +16,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const INTERRUPTED_CODE = -32000
 
 /**
- * The tool call a `plugin.request` belongs to: the newest tool row of the session's
+ * The tool call a `fork.plugin.request` belongs to: the newest tool row of the session's
  * current turn (after its last user message) that has no result. Interactive plugin
  * tools never run in parallel (X02a puts them in `_NEVER_PARALLEL_TOOLS`), so while
  * one blocks on the user it is the only result-less row. `sealed` = the row carries a
@@ -47,7 +47,7 @@ export function openToolCall(
 }
 
 /**
- * `plugin.request` → park the card under its session and originating tool call, or
+ * `fork.plugin.request` → park the card under its session and originating tool call, or
  * answer `{unsupported: true}` at once when no Desktop plugin renders `kind` (the
  * Python plugin then falls back, e.g. to core clarify). Parked per session exactly
  * like clarify: a BACKGROUND session's request flags "needs input" and waits for
