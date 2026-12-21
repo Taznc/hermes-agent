@@ -51,6 +51,7 @@ import { installSelectionCopyColorGuard } from './lib/selection-copy-colors'
 import { isTransparentWindow } from './lib/transparent-windows'
 import { startUiPreferencesSync } from './lib/ui-preferences/sync'
 import { installBrowserTabTitle } from './store/browser-tab-title'
+import { showCrashRecoveryNotices } from './store/crash-recovery-notice'
 import { installShellAttribute } from './store/shell-variant'
 import { installSidebarSnapshotBoot } from './store/sidebar-snapshot'
 import { installVisitorAccess } from './store/visitor-access'
@@ -172,4 +173,7 @@ if (winParam === 'overlay') {
       </RootErrorBoundary>
     </StrictMode>
   )
+
+  // Say once what Hermes recovered from (window reload, abnormal last quit); never uploads anything.
+  void showCrashRecoveryNotices()
 }

@@ -8,6 +8,7 @@
  */
 
 import { forkMessageTarget } from '@/fork/transcript-copy/message-text' // FORK ANCHOR: transcript-copy
+import { replyExcerpt, type ReplyTarget } from '@/store/reply-target'
 
 import { captureComposerMenuTarget, type ComposerMenuTarget } from './composer-menu'
 
@@ -28,6 +29,14 @@ export interface ContextMenuDomTarget {
   onImage: boolean
   /** The live selection's text at the moment of the click. */
   selectionText: string
+  /** The message this right-click landed in, when that message offers Reply. */
+  reply?: ReplyMenuTarget
+}
+
+export interface ReplyMenuTarget {
+  composerTarget?: string
+  reply: ReplyTarget
+  sessionKey: string
 }
 
 /** Form fields and `contenteditable` hosts. Mirrors the keybind helper, but
@@ -44,6 +53,45 @@ function editableFrom(element: Element | null): HTMLElement | null {
   const host = element.closest('[contenteditable]')
 
   return host instanceof HTMLElement && host.isContentEditable ? host : null
+}
+
+/** The enclosing message (its root carries the durable ids and chat key). */
+function replyMenuTarget(element: Element | null, selectionText: string): ReplyMenuTarget | undefined {
+  const root = element?.closest<HTMLElement>('[data-reply-message-id]')
+  const sessionKey = root?.dataset.replySessionKey
+  const messageId = root?.dataset.replyMessageId ?? root?.dataset.messageId
+  const author = root?.dataset.replyRole === 'assistant' ? 'assistant' : 'user'
+
+  if (!root || !sessionKey || !messageId) {
+    return undefined
+  }
+
+  const selection =
+    selectionText && window.getSelection()
+      ? Array.from({ length: window.getSelection()?.rangeCount ?? 0 }, (_, index) =>
+          window.getSelection()?.getRangeAt(index)
+        ).some(range => range && root.contains(range.commonAncestorContainer))
+      : false
+  // Assistant prose arrives as one marked part per text segment; tool drawers, reasoning
+  // accordions and stopped/error notices live in the same message but carry no marker, so they
+  // are never scraped into the quote. Multiple segments join in transcript order.
+  const content = Array.from(root.querySelectorAll('[data-reply-content]'), node => node.textContent?.trim() ?? '')
+    .filter(Boolean)
+    .join('\n')
+  const excerpt = replyExcerpt(selection ? selectionText : content)
+
+  if (!excerpt) {
+    return undefined
+  }
+
+  const rowValue = root.dataset.replyRowId
+  const rowId = rowValue && /^\d+$/.test(rowValue) ? Number(rowValue) : undefined
+
+  return {
+    composerTarget: root.closest<HTMLElement>('[data-composer-target]')?.dataset.composerTarget,
+    reply: { author, excerpt, messageId, ...(rowId !== undefined ? { rowId } : {}) },
+    sessionKey
+  }
 }
 
 export function resolveDomTarget(element: Element | null): ContextMenuDomTarget {
@@ -63,7 +111,8 @@ export function resolveDomTarget(element: Element | null): ContextMenuDomTarget 
     onImage: Boolean(image),
     // >>> FORK ANCHOR: transcript-copy <<< (messageText: the whole chat message, for Copy message)
     ...forkMessageTarget(element),
-    selectionText: window.getSelection()?.toString().trim() ?? ''
+    selectionText: window.getSelection()?.toString().trim() ?? '',
+    reply: replyMenuTarget(element, window.getSelection()?.toString().trim() ?? '')
   }
 }
 
