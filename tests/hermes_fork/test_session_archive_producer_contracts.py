@@ -77,23 +77,20 @@ def test_real_async_registration_blocks_before_persistence(tmp_path, monkeypatch
     )
     token = set_hermes_home_override(tmp_path)
     try:
-        result = work._dispatch_admitted(
-            delegation_id="contract-child",
+        result = work.dispatch_async_delegation(
             goal="test",
-            goals=None,
             context=None,
             toolsets=None,
             role="leaf",
             model=None,
             session_key="runtime-parent",
             parent_session_id="parent",
-            runner=lambda: {},
+            runner=dict,
             origin_ui_session_id="runtime-parent",
             origin_session_id="parent",
             interrupt_fn=None,
             max_async_children=2,
             progress_fn=None,
-            capacity_error="full",
         )
         assert result["status"] == "dispatched"
         assert len(seen) == 1
