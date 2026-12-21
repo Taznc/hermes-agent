@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 
 import { getApiRequestProfile } from '@/api/client'
+import { guardForkSessionArchive as guard, forkArchiveGuardActive as guardActive } from '@/fork/archive-guard'
 import type { SessionInfo } from '@/hermes'
 import { setSessionArchived } from '@/hermes'
 import { translateNow, useI18n } from '@/i18n'
@@ -195,6 +196,10 @@ export function useArchiveActions({
         return
       }
 
+      // >>> FORK ANCHOR: active-work-archive-guard <<<
+      if (guardActive() && (!(await guard(storedSessionId, profile)) || !isCurrentGatewaySwitch(switchToken))) {
+        return
+      }
       const wasSelected = selectedStoredSessionIdRef.current === storedSessionId
       const previousPinned = $pinnedSessionIds.get()
       // Pins are keyed on the durable lineage-root id; the stored id may be the

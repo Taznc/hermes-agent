@@ -10,6 +10,8 @@ import { type SessionInfo, setSessionArchived } from '@/hermes'
 import { $queuedPromptsBySession } from '@/store/composer-queue'
 import { $backgroundStatusBySession } from '@/store/composer-status'
 import { requestGatewayForProfile } from '@/store/gateway'
+import { beginGatewaySwitch, endGatewaySwitch } from '@/store/gateway-switch'
+import { $notifications } from '@/store/notifications'
 import { $sessions, setSessions } from '@/store/session'
 import { $removedSessionIds } from '@/store/session-removal'
 import { $sessionStates, $sessionTiles } from '@/store/session-states'
@@ -206,6 +208,37 @@ describe('canonical archive active-work guard', () => {
     })
     expect($sessionTiles.get()).toHaveLength(1)
   })
+  it.each(['allowed', 'refused', 'offline'] as const)(
+    'does not mutate the next gateway when a delayed probe is %s',
+    async verdict => {
+      let settleProbe!: () => void
+      vi.mocked(requestGatewayForProfile).mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            settleProbe = () =>
+              verdict === 'offline'
+                ? reject(new Error('outgoing gateway offline'))
+                : resolve({ archivable: verdict === 'allowed', blockers: [], session_key: 'arch-1' })
+          })
+      )
+      const handle = await mountHarness()
+      await act(async () => {
+        const archive = handle.archiveSession('arch-1')
+        await waitFor(() => expect(requestGatewayForProfile).toHaveBeenCalled())
+        const token = beginGatewaySwitch()
+        endGatewaySwitch(token)
+        setSessions([archivedSession({ archived: false, title: 'next gateway', profile: 'default' })])
+        $sessionTiles.set([{ storedSessionId: 'arch-1', runtimeId: 'next-rt', dir: 'right' }])
+        settleProbe()
+        await archive
+      })
+      expect(setSessionArchived).not.toHaveBeenCalled()
+      expect($sessions.get().map(row => row.title)).toEqual(['next gateway'])
+      expect($removedSessionIds.get().size).toBe(0)
+      expect($sessionTiles.get().map(tile => tile.runtimeId)).toEqual(['next-rt'])
+      expect($notifications.get()).toEqual([])
+    }
+  )
   it('allows an idle OPEN runtime; tab presence and is_active are not work', async () => {
     $sessionStates.set({
       rt: { storedSessionId: 'arch-1', busy: false, needsInput: false, messages: [] } as unknown as ClientSessionState
