@@ -90,8 +90,7 @@ export function createUiTestProjects(
 const [reactUi, uiNode] = createUiTestProjects()
 
 // >>> FORK ANCHOR: fork-test-seam <<< (fork UI off under upstream tests, on under src/fork/)
-withForkTestSeam(reactUi)
-withForkTestSeam(uiNode)
+;[reactUi, uiNode].forEach(withForkTestSeam)
 
 const electronNative: TestProjectConfiguration = {
   test: {
