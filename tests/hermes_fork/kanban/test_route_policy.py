@@ -460,3 +460,11 @@ def test_unapproved_delegation_fallback_is_denied(home, spawned, entry, needle):
         tid = kb.create_task(conn, title="deleg fb bad", assignee="alpha")
         res = _dispatch(conn)
         _assert_denied(conn, res, spawned, tid, needle)
+
+
+def test_opus_5_6_high_is_approved_but_endpoint_override_still_denied():
+    """Claude-first fleet (2026-12-23) runs coder on claude-opus-5-6; only the exact triple is admitted."""
+    assert rp.route_denial(rp.Route("primary", "anthropic", "claude-opus-5-6", "high")) is None
+    assert "not an approved" in rp.route_denial(rp.Route("primary", "anthropic", "claude-opus-5-6", "xhigh"))
+    assert "overrides" in rp.route_denial(
+        rp.Route("primary", "anthropic", "claude-opus-5-6", "high", ("model.base_url",)))
