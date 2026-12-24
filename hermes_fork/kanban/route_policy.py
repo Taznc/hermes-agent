@@ -62,6 +62,7 @@ _log = logging.getLogger(__name__)
 #: ``hermes_fork/kanban/model_routing.py`` ``_DEFAULT_UNATTENDED_ROUTES``.
 #: Widening this set is an operator decision; keep it in code review.
 APPROVED_UNATTENDED_ROUTES: frozenset[tuple[str, str, str]] = frozenset({
+    ("anthropic", "claude-opus-5-6", "high"),
     ("anthropic", "claude-opus-5-5", "high"),
     ("anthropic", "claude-opus-5", "high"),
     ("anthropic", "claude-sonnet-5-5", "high"),
@@ -146,7 +147,7 @@ def _fallback_entries(config: dict) -> list[dict]:
     return entries
 
 
-def resolve_routes(task: "Task", config: dict) -> list[Route]:
+def resolve_routes(task: Task, config: dict) -> list[Route]:
     """Primary route plus every fallback route for *task* under the assignee's *config*."""
     config = config if isinstance(config, dict) else {}
     model_cfg = config.get("model")
@@ -275,7 +276,7 @@ def load_assignee_config(assignee: str) -> dict:
     return load_user_config_effective(get_profile_dir(assignee) / "config.yaml", fail_closed=True)
 
 
-def unattended_route_denial(task: "Task", config: Optional[dict] = None) -> Optional[str]:
+def unattended_route_denial(task: Task, config: Optional[dict] = None) -> Optional[str]:
     """First denial across every route *task* could run on, or ``None`` when all are approved."""
     if config is None:
         if not task.assignee:
@@ -296,7 +297,7 @@ def unattended_route_denial(task: "Task", config: Optional[dict] = None) -> Opti
     return None
 
 
-def deny_unapproved_route(conn: sqlite3.Connection, task: "Task", result: Any, *, board: Optional[str] = None) -> bool:
+def deny_unapproved_route(conn: sqlite3.Connection, task: Task, result: Any, *, board: Optional[str] = None) -> bool:
     """Dispatcher admission gate for a freshly CLAIMED card. True = do not spawn.
 
     On denial the card is blocked ``needs_input`` (its run closed, the claim
