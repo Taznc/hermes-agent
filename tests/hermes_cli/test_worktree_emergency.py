@@ -27,6 +27,9 @@ def _git(args, cwd):
 def _tree(repo, name, *, deps=True):
     tree = repo / ".worktrees" / name
     _git(["worktree", "add", str(tree), "-b", f"hermes/{name}"], repo)
+    # >>> FORK ANCHOR: worktree-emergency-test-ownership <<<
+    from hermes_fork.worktree_prune_ownership import mark_prune_owned_worktree
+    mark_prune_owned_worktree(str(tree), f"hermes/{name}")
     for rel in _DEPS if deps else ():
         (tree / rel).parent.mkdir(parents=True, exist_ok=True)
         (tree / rel).write_text("reinstallable\n")

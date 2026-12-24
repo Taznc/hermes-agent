@@ -47,7 +47,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     pids = iter(range(40_000, 50_000))
     spawned: list[str] = []
 
-    def spawn(task, workspace):
+    def spawn(task, workspace, *, board=None):
         spawned.append(task.id)
         return next(pids)
 
@@ -87,7 +87,7 @@ def test_paused_board_claims_nothing_and_resume_dispatches(env):
 
 
 def test_pause_never_touches_running_workers(env):
-    spawned, spawn = env
+    _spawned, spawn = env
     (a,) = _new(1)
     _tick(spawn)
     assert _status(a).status == "running"
@@ -100,7 +100,7 @@ def test_pause_never_touches_running_workers(env):
 
 
 def test_pause_is_per_board(env):
-    spawned, spawn = env
+    _spawned, spawn = env
     kb.create_board("other")
     (mine,) = _new(1, prefix="default")
     (theirs,) = _new(1, board="other", prefix="other")
@@ -163,7 +163,7 @@ def test_inaccessible_pause_sentinel_parent_must_not_claim(env, monkeypatch):
 
 def test_dev_start_budget_record_still_pauses_until_resumed(env):
     """A dev-home cooldown record has no next writer to expire it: held until resume."""
-    spawned, spawn = env
+    _spawned, spawn = env
     _new(1)
     dispatch_pause.pause_path().write_text(json.dumps({
         "reason": "start_budget_exceeded", "recent_starts": 6, "budget": 6, "window_seconds": 600,

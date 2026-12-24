@@ -44,7 +44,6 @@ def spawned(monkeypatch):
 
     def _record(task, workspace, *, board=None):
         calls.append(task.id)
-        return None  # no PID: nothing is launched
 
     monkeypatch.setattr(kbd, "_default_spawn", _record)
     return calls
@@ -329,7 +328,7 @@ def test_injected_spawn_fn_is_gated_too(home):
     with kbc.connect() as conn:
         bad = kb.create_task(conn, title="injected bad", assignee="alpha")
         ok = kb.create_task(conn, title="injected ok", assignee="beta")
-        res = kbd.dispatch_once(conn, spawn_fn=lambda task, ws: got.append(task.id))
+        res = kbd.dispatch_once(conn, spawn_fn=lambda task, ws, board=None: got.append(task.id))
         assert got == [ok]
         assert bad in res.auto_blocked
         task = kb.get_task(conn, bad)
