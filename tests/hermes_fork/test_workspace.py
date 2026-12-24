@@ -80,7 +80,7 @@ def _worktree(main: Path, wt: Path, name: str) -> Path:
 
 @pytest.mark.parametrize("cfg", [{}, {"workspace_from_cwd": False}, {"workspace_from_cwd": "no"}, None])
 def test_flag_off_returns_upstream_literal(cfg, tmp_path, monkeypatch, isolated):
-    monkeypatch.setattr(ws, "_load_mem_config", lambda: {})
+    monkeypatch.setattr(ws, "_load_mem_config", dict)
     assert ws.agent_workspace(_agent(cwd=str(_repo(isolated.work / "repo"))), cfg) == "hermes"
 
 
@@ -287,15 +287,15 @@ def test_declared_project_via_real_projects_db(tmp_path, monkeypatch, isolated):
     import hermes_cli.projects_db as pdb
 
     monkeypatch.setattr(ws, "_project_slug", _REAL_PROJECT_SLUG)  # un-stub arm 1
+    monkeypatch.setattr(pdb, "get_hermes_home", lambda: isolated.hermes_home)
     folder = isolated.work / "declared"
     folder.mkdir(parents=True)
-    db_path = tmp_path / "projects.db"
+    db_path = pdb.projects_db_path()
     conn = pdb.connect(db_path=db_path)
     try:
         pdb.create_project(conn, name="Declared", slug="declared-proj", folders=[str(folder)])
     finally:
         conn.close()
-    monkeypatch.setattr(pdb, "projects_db_path", lambda: db_path)
     sub = folder / "sub"
     sub.mkdir()
     assert ws.agent_workspace(_agent(cwd=str(sub)), ON) == "declared-proj"
@@ -326,7 +326,7 @@ def test_missing_mem_config_is_loaded_from_config(monkeypatch, isolated):
     repo = _repo(isolated.work / "cfg-loaded")
     monkeypatch.setattr(ws, "_load_mem_config", lambda: {"workspace_from_cwd": True})
     assert ws.agent_workspace(_agent(cwd=str(repo)), None) == "cfg-loaded"
-    monkeypatch.setattr(ws, "_load_mem_config", lambda: {})
+    monkeypatch.setattr(ws, "_load_mem_config", dict)
     assert ws.agent_workspace(_agent(cwd=str(repo)), None) == "hermes"
 
 
@@ -343,5 +343,5 @@ def test_anchor_flows_into_memory_provider_init_kwargs(monkeypatch, isolated):
     )
     monkeypatch.setattr(ws, "_load_mem_config", lambda: {"workspace_from_cwd": True})
     assert _memory_provider_init_kwargs(fake, "cli")["agent_workspace"] == "anchored"
-    monkeypatch.setattr(ws, "_load_mem_config", lambda: {})
+    monkeypatch.setattr(ws, "_load_mem_config", dict)
     assert _memory_provider_init_kwargs(fake, "cli")["agent_workspace"] == "hermes"

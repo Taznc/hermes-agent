@@ -56,7 +56,7 @@ def test_prompt_submit_titles_from_typed_text_while_the_model_gets_the_note(monk
             return {"final_response": "", "messages": []}
 
     srv_tests._configure_immediate_prompt_run(monkeypatch, tmp_path)
-    monkeypatch.setattr(server, "_hud_surface_note", lambda _session: NOTE)
+    monkeypatch.setattr(server, "_hud_surface_note", lambda _session, _voice_context: NOTE)
     # The usage ticker (and the human-input bridge wrapper around it) spawns threads with args,
     # which the harness's immediate Thread cannot run; this test only needs the kwargs.
     monkeypatch.setattr(server, "_start_usage_ticker",
