@@ -4,6 +4,7 @@ import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { $clarifyRequests } from '@/store/clarify'
 import { $queuedPromptsBySession } from '@/store/composer-queue'
 import { $gateway, requestGatewayForProfile } from '@/store/gateway'
+import { currentGatewaySwitchToken, isCurrentGatewaySwitch } from '@/store/gateway-switch'
 import { notify, notifyError } from '@/store/notifications'
 import { $activeGatewayProfile, normalizeProfileKey } from '@/store/profile'
 import { $projectTree } from '@/store/projects'
@@ -304,6 +305,7 @@ export function forkArchiveGuardActive(): boolean {
  * Old gateways may lack the additive RPC, but transport/auth failures fail closed.
  * Admission is advisory: the backend archive setter must still recheck atomically. */
 export async function guardForkSessionArchive(id: string, profile: string | undefined): Promise<boolean> {
+  const switchToken = currentGatewaySwitchToken()
   refusals.delete(id)
   profile ??= normalizeProfileKey($activeGatewayProfile.get())
 
@@ -327,6 +329,10 @@ export async function guardForkSessionArchive(id: string, profile: string | unde
       { session_id: id, profile }
     )
 
+    if (!isCurrentGatewaySwitch(switchToken)) {
+      return false
+    }
+
     if (typeof status?.archivable !== 'boolean') {
       throw new Error('Invalid archive status response')
     }
@@ -335,6 +341,10 @@ export async function guardForkSessionArchive(id: string, profile: string | unde
       return refuse('backend-work')
     }
   } catch (error) {
+    if (!isCurrentGatewaySwitch(switchToken)) {
+      return false
+    }
+
     if (!isMissingRpcMethod(error)) {
       notifyError(error, 'Could not check session work; archive was not started.')
 

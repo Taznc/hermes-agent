@@ -24,8 +24,8 @@ def main() -> None:
     root = Path(os.environ["HERMES_HOME"]) / "hermes-agent"
     root.mkdir(parents=True)
     for name in (
-        "hermes_agent", "hermes_cli", "hermes_platform", "pm", "agent", "tools", "gateway", "tui_gateway", "cron",
-        "plugins", "utils", "persistence", "session_rules", "browser", "speech", "approval", "bots",
+        "hermes_agent", "hermes_cli", "hermes_platform", "hermes_sdk", "pm", "agent", "tools", "gateway", "tui_gateway",
+        "cron", "plugins", "utils", "persistence", "session_rules", "browser", "speech", "approval", "bots",
         "terminal_backends",
     ):
         shutil.copytree(repository / name, root / name,
@@ -35,7 +35,7 @@ def main() -> None:
     for source in repository.glob("*.py"):
         shutil.copy2(source, root / source.name)
     sys.path.insert(0, str(root))
-    import hermes_fork.hermes_root  # noqa: F401  (fail fast: the staged tree must satisfy hermes_constants' anchor)
+    import hermes_fork.hermes_root  # fail fast: the staged tree must satisfy hermes_constants' anchor
     uv = shutil.which("uv")
     assert uv, "real uv must be prepared on PATH"
     sites = [p for p in sys.path if p.endswith("site-packages")]

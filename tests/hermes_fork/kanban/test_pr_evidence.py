@@ -5,7 +5,7 @@ import pytest
 
 from hermes_cli import kanban_db as kb
 from hermes_cli import kanban_db_dispatch as kbd
-from tests.hermes_fork.kanban.test_pr_requeue import PR, board, _events, _guarded  # noqa: F401
+from tests.hermes_fork.kanban.test_pr_requeue import PR, board, _events, _guarded
 
 
 @pytest.mark.parametrize("author", ["human", "reviewer", "orchestrator", "dispatcher"])
@@ -156,7 +156,7 @@ def test_unknown_scratch_repo_preserves_worker_evidence(board):
 def test_receipt_does_not_rearm_after_failed_recovery_spawn(board, monkeypatch):
     conn, spawned, spawn = board
     tid = _failed_pr(conn, monkeypatch, max_retries=5)
-    def fail(task, workspace):
+    def fail(task, workspace, *, board=None):
         raise RuntimeError("spawn failed")
     kbd.dispatch_once(conn, spawn_fn=fail)
     # spawn_failed is not T2 failure recovery, unlike T1 deliberate requeue.

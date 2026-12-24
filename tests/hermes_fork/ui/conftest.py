@@ -51,7 +51,7 @@ class Wire:
                 self._server_requests.resolve_response({"jsonrpc": "2.0", "id": frame["id"], "result": result})
         return True
 
-    def requests(self, method: str = "plugin.request") -> list[dict]:
+    def requests(self, method: str = "fork.plugin.request") -> list[dict]:
         return [f for f in self.frames if f.get("method") == method]
 
     def events(self, type_: str = "plugin.event") -> list[dict]:

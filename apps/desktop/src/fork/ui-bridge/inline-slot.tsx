@@ -85,7 +85,7 @@ function HoldDisclosureOpen({ args, toolCallId, toolName }: Pick<ToolRowProps, '
 /**
  * The inline slot: wraps the transcript's tool-row component (`ChainToolFallback`).
  *
- * - While a `plugin.request` is parked for this row, the stock row is followed by the
+ * - While a `fork.plugin.request` is parked for this row, the stock row is followed by the
  *   contributor's card, answerable in place.
  * - Once the row has a RESULT (answered live, or hydrated from history) the durable
  *   record is that result: a contributor with `tool` + `renderResult` draws it,

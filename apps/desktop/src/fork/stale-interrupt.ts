@@ -14,7 +14,7 @@ type UpdateSessionState = (
  * Stop sets `interrupted` on THIS window's copy of the session so the stopped turn's late events and
  * blocking requests are dropped. Upstream clears it only on this window's own submit, so when the next
  * turn is sent from another attached window (a second tab, the session tile) the latch never ends and
- * this window keeps answering the live session's `clarify` / `plugin.request` at once (cancelled / no
+ * this window keeps answering the live session's `clarify` / `fork.plugin.request` at once (cancelled / no
  * card), beating the window that shows the chat. Events of the stopped turn precede its running=false
  * on the same socket, so nothing of that turn can arrive after the release.
  */

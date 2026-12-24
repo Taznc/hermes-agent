@@ -13,7 +13,7 @@ tool through the stock ``ctx.register_tool`` and marks it interactive: it never 
 batch and its tool.start/complete always reach the UI (the inline card hangs off that tool call).
 
 Wire (declared from :mod:`hermes_fork.ui.contracts` at gateway registration, kept out of the generated
-upstream TS/OpenRPC): server request ``plugin.request {kind, payload} -> {payload} | {unsupported: true}``
+upstream TS/OpenRPC): server request ``fork.plugin.request {kind, payload} -> {payload} | {unsupported: true}``
 and event ``plugin.event {kind, payload}``. ``kind`` must be namespaced ``<plugin_id>/<name>``.
 
 Seams (each a FORK ANCHOR in an upstream file; this package imports upstream freely):

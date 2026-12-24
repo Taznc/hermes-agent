@@ -109,7 +109,7 @@ class RuntimeOwner(OwnerBridge):
         timeout = timeout if timeout is not None and timeout > 0 else None
         expiry = time.time() + timeout if timeout is not None else None
         try:
-            return ask_viewer_result(self.events, self.source_id, "plugin.request",
+            return ask_viewer_result(self.events, self.source_id, "fork.plugin.request",
                                      {"kind": kind, "payload": payload, "fork_input_expires_at": expiry}, timeout=timeout,
                                      cancelled=lambda: self._closed or bool(getattr(self.agent, "_interrupt_requested", False)))
         finally:
@@ -124,7 +124,7 @@ class RuntimeOwner(OwnerBridge):
             fork.interrupt()
         if self.events is not None:
             from gateway.session_server_requests import withdraw
-            withdraw(self.events, self.source_id, "plugin.request")
+            withdraw(self.events, self.source_id, "fork.plugin.request")
             self.events.release()
 
 
@@ -134,7 +134,7 @@ class _MailboxTransport:
         self.owner = owner
 
     def write(self, frame):
-        if frame.get("method") == "plugin.request":
+        if frame.get("method") == "fork.plugin.request":
             owner = self.owner
             owner.watch_authority(owner.events, owner.source_id, frame["id"], kind="ask",
                                   payload=frame["params"]["payload"], delay_seconds=0,

@@ -2,7 +2,7 @@
 + the existing ``gateway-fork-methods`` anchor in ``tui_gateway/server.py``).
 
 The anchor hands :func:`bridge_callbacks` two senders written as literals in ``agent_callbacks.py``
-(``server_requests.send("plugin.request", ...)`` / ``_emit("plugin.event", ...)``) — upstream's wire
+(``server_requests.send("fork.plugin.request", ...)`` / ``_emit("plugin.event", ...)``) — upstream's wire
 catalog test finds senders by scanning ``tui_gateway/*.py`` for those literals, so they cannot live here.
 :func:`install` runs from ``register_fork_gateway_methods`` once ``server.py`` has registered every
 upstream module: it declares the two contracts and rebinds ``server._tool_lifecycle_required_for_ui``
@@ -32,7 +32,7 @@ def bridge_callbacks(request: RequestSender, emit: EmitSender):
 
 
 def ui_request_callback(sid: str, kind: str, payload: Any, timeout: float | None) -> dict | None:
-    """Send ``plugin.request`` to *sid*'s UI and block (``timeout`` None = until answered/cancelled).
+    """Send ``fork.plugin.request`` to *sid*'s UI and block (``timeout`` None = until answered/cancelled).
     ``None`` on timeout, cancel, error response or a non-dict answer."""
     if _request_sender is None:
         return None

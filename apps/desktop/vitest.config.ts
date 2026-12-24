@@ -6,6 +6,7 @@ import type { TestProjectConfiguration, TestProjectInlineConfiguration } from 'v
 import { configDefaults, defineConfig } from 'vitest/config'
 
 import { workerSlotLimit } from '../../scripts/vitest-worker-slots.mjs'
+
 import { withForkTestSeam } from './src/fork/fork-test-seam' // FORK ANCHOR: fork-test-seam
 
 const DESKTOP_ROOT = path.dirname(fileURLToPath(import.meta.url))
@@ -69,6 +70,8 @@ export function createUiTestProjects(
     test: {
       name: 'ui-node',
       environment: 'node',
+      // Exercise the real Tailwind output in the relational utilities test.
+      css: { include: [/\/styles\.css\?inline$/] },
       isolate: false,
       sequence: { shuffle: true },
       setupFiles: ['./vitest.node-setup.ts'],
@@ -87,8 +90,7 @@ export function createUiTestProjects(
 const [reactUi, uiNode] = createUiTestProjects()
 
 // >>> FORK ANCHOR: fork-test-seam <<< (fork UI off under upstream tests, on under src/fork/)
-withForkTestSeam(reactUi)
-withForkTestSeam(uiNode)
+;[reactUi, uiNode].forEach(withForkTestSeam)
 
 const electronNative: TestProjectConfiguration = {
   test: {

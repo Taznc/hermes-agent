@@ -6,6 +6,7 @@ import { $activeGatewayProfile } from '@/store/profile'
 import { $connection } from '@/store/session'
 
 import { connectionAuthorityKey, type SubmissionDestination } from './submission-destination'
+import { readFileDataUrlForAttach } from './utils'
 
 /**
  * Upload an image attachment over HTTP for a server-owned composer queue.
@@ -17,7 +18,9 @@ export async function uploadServerOwnedImage(
   destination: SubmissionDestination,
   path: string,
   label: string,
-  sessionId: string
+  sessionId: string,
+  // Audio/video clips stage through /api/chat/media-upload (64 MiB), read by the attach reader.
+  clip = false
 ): Promise<ComposerAttachment> {
   const owner = destination.owner
   const ownerObj = typeof owner === 'object' && owner ? owner : null
@@ -40,9 +43,11 @@ export async function uploadServerOwnedImage(
   const profile =
     typeof owner === 'object' && owner ? owner.targetProfile || owner.profile : owner || destination.source.profile || $activeGatewayProfile.get()
 
-  const dataUrl = attachment.previewUrl?.includes(';base64,')
-    ? attachment.previewUrl
-    : await readServerImageDataUrl(path)
+  const dataUrl = clip
+    ? await readFileDataUrlForAttach(path)
+    : attachment.previewUrl?.includes(';base64,')
+      ? attachment.previewUrl
+      : await readServerImageDataUrl(path)
 
   if (!dataUrl) {
     throw new Error(`Could not read ${label}`)
@@ -52,7 +57,7 @@ export async function uploadServerOwnedImage(
 
   const result = await hermesApi<{ path: string; mime_type: string }>({
     method: 'POST',
-    path: '/api/chat/image-upload',
+    path: clip ? '/api/chat/media-upload' : '/api/chat/image-upload',
     connectionId,
     profile,
     body: { data_url: dataUrl, filename: label }

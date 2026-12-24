@@ -47,6 +47,7 @@ def test_native_ask_has_real_source_waiter_and_owner_side_rpc(tmp_path, monkeypa
         row = owner.mailbox.ready()[0]
         assert source.open_requests(owner.events, owner.source_id)[0]["id"] == row["request_id"]
         side = owner.mailbox.propose_side(row["handle"], "q", "Explain?", RECIPIENT)
+        assert side
         wait_until(lambda: owner.mailbox.get_sides(row["handle"])[0]["status"] == "answered", timeout=5)
         assert seen[0][2] is agent
         assert worker.is_alive()
@@ -101,7 +102,7 @@ def test_production_turn_runner_binds_and_releases_messaging_ask(tmp_path, monke
     turn._approval_owner = None
     turn._ctx = TurnContext(session_key="source", session_id="source", message="question",
         title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
-        moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
+        inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
         source=SimpleNamespace(platform=Platform.TELEGRAM))
     monkeypatch.setattr(turn, "_native_image_run_message", lambda: "question")
     agent = SimpleNamespace(_interrupt_requested=False)
@@ -141,7 +142,7 @@ def test_non_presenter_messaging_turn_falls_back_instead_of_mailbox(tmp_path, mo
     turn._approval_owner = None
     turn._ctx = TurnContext(session_key="source", session_id="source", message="question",
         title_user_message=None, persist_user_display_kind=None, persist_user_display_metadata=None,
-        moa_config=None, inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
+        inbound_message_id=None, mute_notification_reply=False, reply_expected=True,
         source=SimpleNamespace(platform=Platform("mattermost")))
     monkeypatch.setattr(turn, "_native_image_run_message", lambda: "question")
     agent = SimpleNamespace(_interrupt_requested=False)
@@ -221,7 +222,7 @@ def test_production_authority_clarify_preserves_local_lock(tmp_path, monkeypatch
     turn._approval_owner = (SimpleNamespace(sessions={"canonical": SimpleNamespace(event_stream=events)}), "canonical", "epoch")
     turn._ctx = TurnContext(session_key="canonical", session_id="canonical", message="question",
         source=SimpleNamespace(platform=Platform.LOCAL), title_user_message=None,
-        persist_user_display_kind=None, persist_user_display_metadata=None, moa_config=None,
+        persist_user_display_kind=None, persist_user_display_metadata=None,
         inbound_message_id=None, mute_notification_reply=False, reply_expected=True)
     monkeypatch.setattr(turn, "_native_image_run_message", lambda: "question")
     agent = SimpleNamespace(_interrupt_requested=False)

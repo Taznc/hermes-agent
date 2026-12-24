@@ -66,7 +66,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     pids = iter(range(40_000, 50_000))
     spawned: list[str] = []
 
-    def spawn(task, workspace):
+    def spawn(task, workspace, *, board=None):
         spawned.append(task.id)
         return next(pids)
 
@@ -162,7 +162,7 @@ def test_budget_spent_across_multiple_ticks_then_single_slot_frees(env):
 def test_single_tick_never_overshoots_across_ready_and_review_lanes(env):
     conn, cfg, _clock, _spawned, spawn = env
     cfg["dispatch_start_budget"] = 3
-    ready = _new(conn, 3, "r")
+    _new(conn, 3, "r")
     review = _new(conn, 2, "v")
     conn.execute(
         f"UPDATE tasks SET status = 'review' WHERE id IN ({','.join('?' * len(review))})", review,
@@ -182,7 +182,7 @@ def test_single_tick_never_overshoots_across_ready_and_review_lanes(env):
 def test_hot_lowered_budget_waits_for_enough_starts_to_age_out(env):
     conn, cfg, clock, _spawned, spawn = env
     cfg["dispatch_start_budget"] = 3
-    a, b, c, d = _new(conn, 4)
+    _a, _b, _c, d = _new(conn, 4)
     for offset in (0, 50, 100):
         clock.now = T0 + offset
         res = _tick(conn, spawn, max_spawn=1)

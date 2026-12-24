@@ -76,8 +76,8 @@ def fork_method(name: str, *, params: type[Params], result: type[Result], doc: s
     return dec
 
 
-# Fork contracts outside the ``fork.`` namespace (server requests / events whose wire name the desktop
-# already dispatches on, e.g. ``plugin.request``), declared at registration by a fork module.
+# Fork contracts declared at registration, including unprefixed events (``plugin.event``).
+# Never mark an upstream-owned name here: the generator must retain its original contract.
 _FORK_CONTRACT_NAMES: set[str] = set()
 
 

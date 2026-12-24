@@ -73,7 +73,7 @@ def _observe(owner, kind, payload, timeout, send, snapshots, watch, nonce):
             while not stop.is_set():
                 if not projected:
                     candidates = [r for r in snapshots() if r["id"] not in baseline
-                                  and r["method"] == "plugin.request"
+                                  and r["method"] == "fork.plugin.request"
                                   and r["params"].get("fork_input_nonce") == nonce
                                   and r["params"].get("kind") == kind
                                   and r["params"].get("payload") == payload]

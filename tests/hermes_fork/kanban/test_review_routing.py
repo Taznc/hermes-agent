@@ -37,9 +37,8 @@ def board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(cfgmod, "load_config", lambda *a, **k: {"kanban": kanban_cfg})
     spawned: list[tuple[str, str]] = []
 
-    def spawn(task, workspace):
+    def spawn(task, workspace, *, board=None):
         spawned.append((task.id, task.assignee))
-        return None
 
     with kbc.connect() as conn:
         yield conn, kanban_cfg, spawned, spawn

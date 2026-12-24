@@ -50,7 +50,7 @@ function harness(transcripts: Record<string, ChatMessage[]>, activeSessionId: nu
     const request = {
       fail: vi.fn(),
       id,
-      method: 'plugin.request',
+      method: 'fork.plugin.request',
       params,
       profile: 'default',
       replayed,
@@ -81,7 +81,7 @@ afterEach(() => {
   resetUiBridgeForTests()
 })
 
-describe('plugin.request handler', () => {
+describe('fork.plugin.request handler', () => {
   it('answers {unsupported: true} promptly when no Desktop plugin renders the kind', async () => {
     const { deliver } = harness({ 's-a': [] }, 's-a')
     const { handled, request } = deliver('srq-1', { kind: 'other/thing', payload: {}, session_id: 's-a' })
@@ -101,7 +101,12 @@ describe('plugin.request handler', () => {
     deliver('srq-bg', { kind: 'fork-ask/questions', payload: { q: 1 }, session_id: 's-bg' })
 
     const parked = $uiRequests.get()['srq-bg']
-    expect(parked).toMatchObject({ kind: 'fork-ask/questions', params: { q: 1 }, sessionId: 's-bg', toolCallId: 'bg-call' })
+    expect(parked).toMatchObject({
+      kind: 'fork-ask/questions',
+      params: { q: 1 },
+      sessionId: 's-bg',
+      toolCallId: 'bg-call'
+    })
     // The foreground's own open tool row does not claim it…
     expect(parkedForRow($uiRequests.get(), 's-fg', 'fg-call', () => foreground)).toBeNull()
     // …the background row does, and only the background session is flagged.
@@ -170,7 +175,7 @@ describe('teardown via the host.onEvent tap', () => {
     deliver('srq-b1', { kind: 'fork-ask/questions', payload: {}, session_id: 's-b' })
 
     emitGatewayEvent({
-      payload: { id: 'srq-a1', method: 'plugin.request', reason: 'interrupted' },
+      payload: { id: 'srq-a1', method: 'fork.plugin.request', reason: 'interrupted' },
       session_id: 's-a',
       type: 'request.cancel'
     })
@@ -246,7 +251,7 @@ describe('requests deferred behind the boot disk-plugin scan', () => {
     const { request } = deliver('srq-late', { kind: 'late/kind', payload: {}, session_id: 's-a' })
 
     emitGatewayEvent({
-      payload: { id: 'srq-late', method: 'plugin.request', reason: 'timeout' },
+      payload: { id: 'srq-late', method: 'fork.plugin.request', reason: 'timeout' },
       session_id: 's-a',
       type: 'request.cancel'
     })

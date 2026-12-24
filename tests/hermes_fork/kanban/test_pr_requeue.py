@@ -43,9 +43,8 @@ def board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(cfgmod, "load_config", lambda *a, **k: {})
     spawned: list[str] = []
 
-    def spawn(task, workspace):
+    def spawn(task, workspace, *, board=None):
         spawned.append(task.id)
-        return None
 
     with kbc.connect() as conn:
         assert Path(conn.execute("PRAGMA database_list").fetchone()["file"]) == db_path
@@ -78,8 +77,8 @@ def _pr_then_dependency_block(conn, spawned, spawn):
     parent = kb.create_task(conn, title="parent", assignee="builder")
     tid = kb.create_task(conn, title="card", assignee="coder")
     kb.claim_task(conn, parent)  # parent busy: the tick below only spawns the card
-    kbd.dispatch_once(conn, spawn_fn=spawn)
-    assert spawned == [tid]
+    result = kbd.dispatch_once(conn, spawn_fn=spawn)
+    assert spawned == [tid], {key: value for key, value in vars(result).items() if value}
     run_id = kb.get_task(conn, tid).current_run_id
     kb.add_comment(conn, tid, "coder", f"Opened {PR} for review.")
     kb.link_tasks(conn, parent, tid, expected_child_run_id=run_id)
@@ -202,7 +201,7 @@ def test_receipt_is_not_pr_evidence_after_failed_spawn(board):
     parent, tid = _pr_then_dependency_block(conn, spawned, spawn)
     _land_parent(conn, parent, tid)
 
-    def boom(task, workspace):
+    def boom(task, workspace, *, board=None):
         raise RuntimeError("spawn exploded")
 
     kbd.dispatch_once(conn, spawn_fn=boom, failure_limit=10)

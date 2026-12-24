@@ -22,7 +22,7 @@ owner.close()
 ```
 
 Only `fork-ask/questions` at `PluginUI.request` is projected. An opaque per-call
-`fork_input_nonce` travels in fork-owned `plugin.request` params (not the Ask
+`fork_input_nonce` travels in fork-owned `fork.plugin.request` params (not the Ask
 payload or browser envelope). This binds the observed source registration exactly,
 even for identical concurrent questions. The existing source call still owns the
 wait, deadline, interruption, cancellation and result; no replacement request

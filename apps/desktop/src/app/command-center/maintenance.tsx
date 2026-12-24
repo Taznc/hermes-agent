@@ -10,6 +10,7 @@ import {
   getActionStatus,
   getCuratorStatus,
   getMemoryStatus,
+  isPreNousDebugShareRefusal,
   type MemoryStatusResponse,
   resetMemory,
   resolveOwnerNow,
@@ -170,7 +171,7 @@ export function MaintenancePanel() {
 
     if (
       !(await confirm({
-        confirmLabel: mm.debugShare,
+        confirmLabel: mm.debugShareSend,
         description: mm.debugShareConfirmDesc,
         destructive: true,
         title: mm.debugShareConfirm
@@ -186,8 +187,10 @@ export function MaintenancePanel() {
     try {
       setShare(await runDebugShare(owner))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      notifyError(err, mm.debugShareFailed)
+      const tooOld = isPreNousDebugShareRefusal(err)
+      const message = tooOld ? mm.debugShareBackendTooOld : err instanceof Error ? err.message : String(err)
+      setError(message)
+      notifyError(tooOld ? new Error(message) : err, mm.debugShareFailed)
     } finally {
       setSharing(false)
     }
@@ -268,30 +271,23 @@ export function MaintenancePanel() {
           onRun={() => void launch(mm.backup, runBackup)}
         />
 
-        {share && Object.keys(share.urls).length > 0 && (
-          <div className="mt-2 rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-3">
-            <div className="mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              {mm.debugShareLinks}
+        {share && (
+          <div
+            className="mt-2 rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-3"
+            data-slot="debug-share-result"
+          >
+            <div className="mb-1 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              {mm.debugShareSent}
             </div>
-            {Object.entries(share.urls).map(([key, url]) => (
-              <div className="flex items-center justify-between gap-2 py-1" key={key}>
-                <span className="min-w-0 truncate font-mono text-[0.7rem]">
-                  {key}: {url}
-                </span>
-                <Button
-                  onClick={() => {
-                    // writeClipboardText ladders bridge → navigator.clipboard;
-                    // the web build deliberately omits writeClipboard.
-                    void writeClipboardText(url)
-                    notify({ durationMs: 1500, kind: 'success', message: mm.linkCopied })
-                  }}
-                  size="xs"
-                  variant="text"
-                >
-                  {mm.copyLink}
-                </Button>
-              </div>
-            ))}
+            <div className="mb-1.5 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+              {mm.debugShareSentDesc}
+            </div>
+            {share.view_url && (
+              <CopyRow copiedLabel={mm.linkCopied} copyLabel={mm.copyLink} label={mm.debugShareViewLink} value={share.view_url} />
+            )}
+            {share.upload_id && (
+              <CopyRow copiedLabel={mm.idCopied} copyLabel={mm.copyId} label={mm.debugShareReference} value={share.upload_id} />
+            )}
           </div>
         )}
 
@@ -413,6 +409,38 @@ function OpRow({
       </div>
       <Button disabled={disabled} onClick={onRun} size="xs" variant="textStrong">
         {label}
+      </Button>
+    </div>
+  )
+}
+
+function CopyRow({
+  copiedLabel,
+  copyLabel,
+  label,
+  value
+}: {
+  copiedLabel: string
+  copyLabel: string
+  label: string
+  value: string
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 py-1">
+      <span className="min-w-0 truncate font-mono text-[0.7rem]" data-selectable-text="true">
+        {label}: {value}
+      </span>
+      <Button
+        onClick={() => {
+          // writeClipboardText ladders bridge → navigator.clipboard;
+          // the web build deliberately omits writeClipboard.
+          void writeClipboardText(value)
+          notify({ durationMs: 1500, kind: 'success', message: copiedLabel })
+        }}
+        size="xs"
+        variant="text"
+      >
+        {copyLabel}
       </Button>
     </div>
   )
