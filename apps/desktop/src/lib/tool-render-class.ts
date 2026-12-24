@@ -1,3 +1,8 @@
+// >>> FORK ANCHOR: plugin-result-card-classification <<<
+import { isPluginResultCard as isPlugin } from '@/fork/ui-bridge/card-classification'
+
+import { connectorText, recordOf } from './connector-tools'
+
 /**
  * Which surface a tool call renders as.
  *
@@ -7,10 +12,6 @@
  * what the grouping actually renders, so the classification lives on its own
  * rather than inside either one.
  */
-// >>> FORK ANCHOR: plugin-result-card-classification <<<
-import { isPluginResultCard as isPlugin } from '@/fork/ui-bridge/card-classification'
-
-import { connectorText, recordOf } from './connector-tools'
 
 const FILE_EDIT_TOOL_NAMES = new Set(['edit_file', 'patch', 'write_file'])
 
